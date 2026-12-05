@@ -4,8 +4,13 @@ import {
 } from "react";
 
 import {
-  Link
+  Link,
+  NavLink,
+  useNavigate
 } from "react-router-dom";
+
+import { getUser } from "../api/client";
+import { getCart, logout } from "../api/vendra";
 
 import {
   motion
@@ -121,6 +126,36 @@ function Navbar() {
     []
   );
 
+
+  // =========================================================
+  // SIGNED-IN USER (from /api/auth/login)
+  // =========================================================
+
+  const navigate = useNavigate();
+
+  const [user, setUser] = useState(getUser);
+
+  useEffect(() => {
+    const updateUser = () => setUser(getUser());
+    window.addEventListener("vendra-user-updated", updateUser);
+    window.addEventListener("storage", updateUser);
+    return () => {
+      window.removeEventListener("vendra-user-updated", updateUser);
+      window.removeEventListener("storage", updateUser);
+    };
+  }, []);
+
+  // Sync the cart badge with the server cart (Redis) on load / user change
+  useEffect(() => {
+    if (user && user.role !== "customer") return;
+    getCart().catch(() => {});
+  }, [user]);
+
+  const handleLogout = async () => {
+    setMenuOpen(false);
+    await logout();
+    navigate("/");
+  };
 
   // =========================================================
   // UPDATE CART COUNT
@@ -339,9 +374,11 @@ function Navbar() {
               <li className="nav-item">
 
 
-                <Link
+                <NavLink
 
                   to="/"
+
+                  end
 
                   className="nav-link"
 
@@ -355,7 +392,7 @@ function Navbar() {
 
                   Home
 
-                </Link>
+                </NavLink>
 
 
               </li>
@@ -367,7 +404,7 @@ function Navbar() {
               <li className="nav-item">
 
 
-                <Link
+                <NavLink
 
                   to="/products"
 
@@ -383,7 +420,7 @@ function Navbar() {
 
                   Products
 
-                </Link>
+                </NavLink>
 
 
               </li>
@@ -395,9 +432,9 @@ function Navbar() {
               <li className="nav-item">
 
 
-                <a
+                <NavLink
 
-                  href="/#stores"
+                  to="/stores"
 
                   className="nav-link"
 
@@ -411,7 +448,7 @@ function Navbar() {
 
                   Stores
 
-                </a>
+                </NavLink>
 
 
               </li>
@@ -454,6 +491,32 @@ function Navbar() {
             ================================================= */}
 
             <div className="vx-menu-actions">
+{user ? (
+
+  <button
+
+    type="button"
+
+    className="vx-icon-btn"
+
+    title={`Signed in as ${user.email} — click to sign out`}
+
+    onClick={handleLogout}
+
+  >
+
+    <i className="bi bi-box-arrow-right"></i>
+
+    <span className="d-lg-none">
+
+      Sign out
+
+    </span>
+
+  </button>
+
+) : (
+
 <Link
 
   to="/login"
@@ -476,6 +539,8 @@ function Navbar() {
 
 </Link>
 
+)}
+
               {/* SEARCH */}
 
               <button
@@ -483,6 +548,10 @@ function Navbar() {
                 type="button"
 
                 className="vx-icon-btn"
+
+                aria-label="Search products"
+
+                onClick={() => { closeMenu(); navigate("/products", { state: { focusSearch: true } }); }}
 
               >
 
@@ -506,6 +575,10 @@ function Navbar() {
                 type="button"
 
                 className="vx-icon-btn"
+
+                aria-label="Wishlist"
+
+                onClick={() => { closeMenu(); navigate("/wishlist"); }}
 
               >
 
@@ -692,6 +765,28 @@ function Navbar() {
 
 >
 
+  {user ? (
+
+    <button
+
+      type="button"
+
+      className="vx-signin"
+
+      title={`Signed in as ${user.email} — click to sign out`}
+
+      onClick={handleLogout}
+
+    >
+
+      <i className="bi bi-box-arrow-right"></i>
+
+      <span className="vx-user-name">{(user.name || user.email).split("@")[0]}</span>
+
+    </button>
+
+  ) : (
+
   <Link
 
     to="/login"
@@ -709,6 +804,8 @@ function Navbar() {
     Sign in
 
   </Link>
+
+  )}
 
 </motion.div>
 

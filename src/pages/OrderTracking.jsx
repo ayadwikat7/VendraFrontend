@@ -1,1450 +1,250 @@
-import {
-  useEffect,
-  useMemo
-} from "react";
-
-import {
-  motion
-} from "motion/react";
-
-import {
-  Link,
-  useSearchParams
-} from "react-router-dom";
-
-
-function OrderTracking() {
-
-  const [
-    searchParams
-  ] = useSearchParams();
-
-
-  const orderId =
-    searchParams.get(
-      "order"
-    );
-
-
-  // =========================================================
-  // ORDERS
-  // =========================================================
-
-  const getOrders = () => {
-
-    try {
-
-      return JSON.parse(
-        localStorage.getItem(
-          "vendraOrders"
-        )
-        ||
-        "[]"
-      );
-
-    } catch {
-
-      return [];
-
-    }
-
-  };
-
-
-  const orders =
-    getOrders();
-
-
-  const order =
-    orders.find(
-      item =>
-        item.id ===
-        orderId
-    );
-
-
-  // =========================================================
-  // PAGE TITLE
-  // =========================================================
-
-  useEffect(
-    () => {
-
-      document.title =
-        "Track Order — Vendra";
-
-    },
-    []
-  );
-
-
-  // =========================================================
-  // HELPERS
-  // =========================================================
-
-  const formatDate =
-    value => {
-
-      const date =
-        new Date(
-          value
-        );
-
-
-      return date.toLocaleDateString(
-        "en-US",
-        {
-          year:
-            "numeric",
-
-          month:
-            "long",
-
-          day:
-            "numeric"
-        }
-      );
-
-    };
-
-
-  const normalizeStatus =
-    status => {
-
-      const value =
-        (
-          status
-          ||
-          "Processing"
-        )
-          .trim()
-          .toLowerCase();
-
-
-      if (
-        value ===
-        "delivered"
-      ) {
-
-        return "delivered";
-
-      }
-
-
-      if (
-        value ===
-        "out for delivery"
-        ||
-        value ===
-        "out-for-delivery"
-      ) {
-
-        return "out-for-delivery";
-
-      }
-
-
-      if (
-        value ===
-        "shipped"
-      ) {
-
-        return "shipped";
-
-      }
-
-
-      return "processing";
-
-    };
-
-
-  const statusOrder = [
-    "processing",
-    "shipped",
-    "out-for-delivery",
-    "delivered"
-  ];
-
-
-  const currentStatus =
-    normalizeStatus(
-      order?.status
-    );
-
-
-  const currentIndex =
-    statusOrder.indexOf(
-      currentStatus
-    );
-
-
-  // =========================================================
-  // TOTAL
-  // =========================================================
-
-  const total =
-    useMemo(
-      () => {
-
-        if (
-          !order
-        ) {
-
-          return 0;
-
-        }
-
-
-        if (
-          typeof order.total ===
-          "number"
-        ) {
-
-          return order.total;
-
-        }
-
-
-        return order.items.reduce(
-          (
-            sum,
-            item
-          ) => {
-
-            return (
-              sum
-              +
-              Number(
-                item.price
-              )
-              *
-              Number(
-                item.quantity
-              )
-            );
-
-          },
-          0
-        );
-
-      },
-      [order]
-    );
-
-
-  // =========================================================
-  // TOTAL ITEMS
-  // =========================================================
-
-  const totalItems =
-    useMemo(
-      () => {
-
-        if (
-          !order
-        ) {
-
-          return 0;
-
-        }
-
-
-        return order.items.reduce(
-          (
-            sum,
-            item
-          ) =>
-            sum
-            +
-            Number(
-              item.quantity
-            ),
-          0
-        );
-
-      },
-      [order]
-    );
-
-
-  // =========================================================
-  // STEPS
-  // =========================================================
-
-  const steps = [
-
-    {
-      id:
-        "processing",
-
-      icon:
-        "bi-check-lg",
-
-      title:
-        "Order confirmed",
-
-      text:
-        "Your order has been received successfully."
-    },
-
-    {
-      id:
-        "shipped",
-
-      icon:
-        "bi-box-seam",
-
-      title:
-        "Shipped",
-
-      text:
-        "Your order has left the seller."
-    },
-
-    {
-      id:
-        "out-for-delivery",
-
-      icon:
-        "bi-truck",
-
-      title:
-        "Out for delivery",
-
-      text:
-        "Your order is on its way to you."
-    },
-
-    {
-      id:
-        "delivered",
-
-      icon:
-        "bi-house-check",
-
-      title:
-        "Delivered",
-
-      text:
-        "Your order has been delivered."
-    }
-
-  ];
-
-
-  // =========================================================
-  // NOT FOUND
-  // =========================================================
-
-  if (
-    !order
-  ) {
-
-    return (
-
-      <main>
-
-
-        <section className="tracking-page">
-
-
-          <div className="container">
-
-
-            <nav className="page-breadcrumb">
-
-
-              <Link to="/">
-
-                <i className="bi bi-house-door"></i>
-
-                {" "}Home
-
-              </Link>
-
-
-              <i className="bi bi-chevron-right"></i>
-
-
-              <Link to="/orders">
-
-                Orders
-
-              </Link>
-
-
-              <i className="bi bi-chevron-right"></i>
-
-
-              <span>
-
-                Track order
-
-              </span>
-
-
-            </nav>
-
-
-
-            <motion.div
-
-              className="tracking-not-found"
-
-              initial={{
-                opacity: 0,
-                y: 30,
-                scale: 0.96
-              }}
-
-              animate={{
-                opacity: 1,
-                y: 0,
-                scale: 1
-              }}
-
-            >
-
-
-              <motion.span
-
-                animate={{
-                  y: [
-                    0,
-                    -8,
-                    0
-                  ]
-                }}
-
-                transition={{
-                  duration: 2.4,
-                  repeat: Infinity,
-                  ease: "easeInOut"
-                }}
-
-              >
-
-                <i className="bi bi-search"></i>
-
-              </motion.span>
-
-
-              <h1>
-
-                Order not found
-
-              </h1>
-
-
-              <p>
-
-                We couldn't find an order matching
-                this order number.
-
-              </p>
-
-
-              <Link
-
-                to="/orders"
-
-                className="btn btn-vendra"
-
-              >
-
-                View my orders
-
-              </Link>
-
-
-            </motion.div>
-
-
-          </div>
-
-
-        </section>
-
-
-      </main>
-
-    );
-
+import { useEffect, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { motion } from "motion/react";
+import "../css/orders-editorial.css";
+import { getOrder, isCustomer, listOrders } from "../api/vendra";
+
+const BASE_STEPS = [
+  { icon: "bi-bag-check-fill", title: "Order Confirmed", desc: "Your order was received by the store" },
+  { icon: "bi-shop", title: "Prepared by Store", desc: "The store is packing your items" },
+  { icon: "bi-truck", title: "Shipped", desc: "Courier en route with your parcel" },
+  { icon: "bi-house-heart-fill", title: "Delivered", desc: "Your order has arrived" },
+];
+
+// backend status -> how many steps are complete
+const STATUS_STEP = { pending: 0, paid: 1, fulfilled: 1, shipped: 2, delivered: 3 };
+
+function stepsFor(rawStatus) {
+  if (rawStatus === "cancelled" || rawStatus === "refunded") {
+    return [{ icon: "bi-x-circle-fill", title: rawStatus === "refunded" ? "Refunded" : "Cancelled", desc: "This order will not be delivered", state: "current" }];
   }
-
-
-  // =========================================================
-  // PAGE
-  // =========================================================
-
-  return (
-
-    <main>
-
-
-      <section className="tracking-page">
-
-
-        <div className="container">
-
-
-          {/* =================================================
-              BREADCRUMB
-          ================================================= */}
-
-          <motion.nav
-
-            className="page-breadcrumb"
-
-            initial={{
-              opacity: 0,
-              x: -20
-            }}
-
-            animate={{
-              opacity: 1,
-              x: 0
-            }}
-
-          >
-
-
-            <Link to="/">
-
-              <i className="bi bi-house-door"></i>
-
-              {" "}Home
-
-            </Link>
-
-
-            <i className="bi bi-chevron-right"></i>
-
-
-            <Link to="/orders">
-
-              Orders
-
-            </Link>
-
-
-            <i className="bi bi-chevron-right"></i>
-
-
-            <span>
-
-              Track order
-
-            </span>
-
-
-          </motion.nav>
-
-
-
-          {/* =================================================
-              HEADER
-          ================================================= */}
-
-          <motion.div
-
-            className="tracking-header"
-
-            initial={{
-              opacity: 0,
-              y: 30
-            }}
-
-            animate={{
-              opacity: 1,
-              y: 0
-            }}
-
-            transition={{
-              duration: 0.6
-            }}
-
-          >
-
-
-            <div>
-
-              <span className="section-label">
-
-                Order tracking
-
-              </span>
-
-
-              <h1>
-
-                Track your order
-
-              </h1>
-
-
-              <p>
-
-                Follow your order from confirmation
-                until it reaches your door.
-
-              </p>
-
-            </div>
-
-
-            <Link
-
-              to="/orders"
-
-              className="tracking-back-btn"
-
-            >
-
-              <i className="bi bi-arrow-left"></i>
-
-              My orders
-
-            </Link>
-
-
-          </motion.div>
-
-
-
-          {/* =================================================
-              HERO CARD
-          ================================================= */}
-
-          <motion.section
-
-            className="tracking-order-card"
-
-            initial={{
-              opacity: 0,
-              y: 35,
-              scale: 0.97
-            }}
-
-            animate={{
-              opacity: 1,
-              y: 0,
-              scale: 1
-            }}
-
-            transition={{
-              duration: 0.65
-            }}
-
-          >
-
-
-            <div className="tracking-order-main">
-
-
-              <div>
-
-
-                <span className="tracking-label">
-
-                  Order number
-
-                </span>
-
-
-                <h2>
-
-                  #{order.id}
-
-                </h2>
-
-
-
-                <div className="tracking-order-meta">
-
-
-                  <span>
-
-                    <i className="bi bi-calendar3"></i>
-
-                    {formatDate(
-                      order.date
-                    )}
-
-                  </span>
-
-
-                  <span>
-
-                    <i className="bi bi-box-seam"></i>
-
-                    {totalItems}
-
-                    {" "}
-
-                    {
-                      totalItems ===
-                      1
-                        ?
-                        "item"
-                        :
-                        "items"
-                    }
-
-                  </span>
-
-
-                </div>
-
-
-              </div>
-
-
-
-              <div className="tracking-current-status">
-
-
-                <small>
-
-                  Current status
-
-                </small>
-
-
-                <motion.strong
-
-                  key={
-                    order.status
-                  }
-
-                  initial={{
-                    opacity: 0,
-                    scale: 0.9
-                  }}
-
-                  animate={{
-                    opacity: 1,
-                    scale: 1
-                  }}
-
-                >
-
-                  {
-                    order.status
-                    ||
-                    "Processing"
-                  }
-
-                </motion.strong>
-
-
-              </div>
-
-
-            </div>
-
-
-          </motion.section>
-
-
-
-          <div className="row g-4 align-items-start">
-
-
-            {/* =================================================
-                LEFT
-            ================================================= */}
-
-            <div className="col-lg-8">
-
-
-              {/* ===============================================
-                  TIMELINE
-              =============================================== */}
-
-              <motion.section
-
-                className="tracking-card"
-
-                initial={{
-                  opacity: 0,
-                  x: -35
-                }}
-
-                animate={{
-                  opacity: 1,
-                  x: 0
-                }}
-
-                transition={{
-                  duration: 0.6,
-                  delay: 0.1
-                }}
-
-              >
-
-
-                <div className="tracking-card-heading">
-
-
-                  <span>
-
-                    <i className="bi bi-geo-alt"></i>
-
-                  </span>
-
-
-                  <div>
-
-                    <h2>
-
-                      Delivery progress
-
-                    </h2>
-
-
-                    <p>
-
-                      Your order journey.
-
-                    </p>
-
-                  </div>
-
-
-                </div>
-
-
-
-                <div className="tracking-timeline">
-
-
-                  {steps.map(
-                    (
-                      step,
-                      index
-                    ) => {
-
-                      const stepIndex =
-                        statusOrder.indexOf(
-                          step.id
-                        );
-
-
-                      const completed =
-                        stepIndex <
-                        currentIndex;
-
-
-                      const current =
-                        stepIndex ===
-                        currentIndex;
-
-
-                      return (
-
-                        <motion.div
-
-                          className={
-                            `tracking-step ${
-                              completed
-                                ?
-                                "completed"
-                                :
-                                ""
-                            } ${
-                              current
-                                ?
-                                "current"
-                                :
-                                ""
-                            }`
-                          }
-
-                          key={
-                            step.id
-                          }
-
-                          initial={{
-                            opacity: 0,
-                            x: -20
-                          }}
-
-                          animate={{
-                            opacity: 1,
-                            x: 0
-                          }}
-
-                          transition={{
-                            delay:
-                              0.2
-                              +
-                              index *
-                              0.12
-                          }}
-
-                        >
-
-
-                          <motion.div
-
-                            className="tracking-step-marker"
-
-                            animate={
-                              current
-                                ?
-                                {
-                                  scale: [
-                                    1,
-                                    1.12,
-                                    1
-                                  ]
-                                }
-                                :
-                                {}
-                            }
-
-                            transition={{
-                              duration: 1.8,
-                              repeat:
-                                current
-                                  ?
-                                  Infinity
-                                  :
-                                  0
-                            }}
-
-                          >
-
-                            <i
-                              className={
-                                `bi ${step.icon}`
-                              }
-                            ></i>
-
-                          </motion.div>
-
-
-
-                          {index <
-                          steps.length -
-                          1 && (
-
-                            <div className="tracking-step-line"></div>
-
-                          )}
-
-
-
-                          <div className="tracking-step-content">
-
-
-                            <strong>
-
-                              {step.title}
-
-                            </strong>
-
-
-                            <span>
-
-                              {step.text}
-
-                            </span>
-
-
-                          </div>
-
-
-                        </motion.div>
-
-                      );
-
-                    }
-                  )}
-
-
-                </div>
-
-
-              </motion.section>
-
-
-
-              {/* ===============================================
-                  PRODUCTS
-              =============================================== */}
-
-              <motion.section
-
-                className="tracking-card"
-
-                initial={{
-                  opacity: 0,
-                  x: -35
-                }}
-
-                animate={{
-                  opacity: 1,
-                  x: 0
-                }}
-
-                transition={{
-                  duration: 0.6,
-                  delay: 0.2
-                }}
-
-              >
-
-
-                <div className="tracking-card-heading">
-
-
-                  <span>
-
-                    <i className="bi bi-bag"></i>
-
-                  </span>
-
-
-                  <div>
-
-                    <h2>
-
-                      Order items
-
-                    </h2>
-
-
-                    <p>
-
-                      Products included in this order.
-
-                    </p>
-
-                  </div>
-
-
-                </div>
-
-
-
-                <div className="tracking-products">
-
-
-                  {order.items.map(
-                    (
-                      item,
-                      index
-                    ) => {
-
-                      const lineTotal =
-                        Number(
-                          item.price
-                        )
-                        *
-                        Number(
-                          item.quantity
-                        );
-
-
-                      return (
-
-                        <motion.article
-
-                          className="tracking-product"
-
-                          key={
-                            item.name
-                            +
-                            index
-                          }
-
-                          initial={{
-                            opacity: 0,
-                            y: 20
-                          }}
-
-                          animate={{
-                            opacity: 1,
-                            y: 0
-                          }}
-
-                          transition={{
-                            delay:
-                              index *
-                              0.08
-                          }}
-
-                          whileHover={{
-                            y: -3
-                          }}
-
-                        >
-
-
-                          <div className="tracking-product-image">
-
-
-                            <img
-
-                              src={
-                                item.image
-                              }
-
-                              alt={
-                                item.name
-                              }
-
-                            />
-
-
-                          </div>
-
-
-
-                          <div className="tracking-product-info">
-
-
-                            <small>
-
-                              {
-                                item.store
-                                ||
-                                "Vendra store"
-                              }
-
-                            </small>
-
-
-                            <strong>
-
-                              {
-                                item.name
-                              }
-
-                            </strong>
-
-
-                            <span>
-
-                              Quantity: {
-                                item.quantity
-                              }
-
-                            </span>
-
-
-                          </div>
-
-
-
-                          <strong className="tracking-product-price">
-
-                            $
-                            {
-                              lineTotal.toFixed(
-                                2
-                              )
-                            }
-
-                          </strong>
-
-
-                        </motion.article>
-
-                      );
-
-                    }
-                  )}
-
-
-                </div>
-
-
-              </motion.section>
-
-
-            </div>
-
-
-
-            {/* =================================================
-                RIGHT
-            ================================================= */}
-
-            <div className="col-lg-4">
-
-
-              <motion.aside
-
-                className="tracking-side-card"
-
-                initial={{
-                  opacity: 0,
-                  x: 35
-                }}
-
-                animate={{
-                  opacity: 1,
-                  x: 0
-                }}
-
-                transition={{
-                  duration: 0.6,
-                  delay: 0.15
-                }}
-
-              >
-
-
-                <span className="tracking-side-label">
-
-                  Delivery information
-
-                </span>
-
-
-                <h2>
-
-                  Shipping details
-
-                </h2>
-
-
-
-                <div className="tracking-info-list">
-
-
-                  {/* CUSTOMER */}
-
-                  <div>
-
-
-                    <span>
-
-                      <i className="bi bi-person"></i>
-
-                    </span>
-
-
-                    <div>
-
-                      <small>
-
-                        Customer
-
-                      </small>
-
-
-                      <strong>
-
-                        {
-                          [
-                            order.customer
-                              ?.firstName,
-
-                            order.customer
-                              ?.lastName
-                          ]
-                            .filter(
-                              Boolean
-                            )
-                            .join(
-                              " "
-                            )
-                          ||
-                          "Vendra customer"
-                        }
-
-                      </strong>
-
-                    </div>
-
-
-                  </div>
-
-
-
-                  {/* ADDRESS */}
-
-                  <div>
-
-
-                    <span>
-
-                      <i className="bi bi-geo-alt"></i>
-
-                    </span>
-
-
-                    <div>
-
-                      <small>
-
-                        Address
-
-                      </small>
-
-
-                      <strong>
-
-                        {
-                          [
-                            order.customer
-                              ?.address,
-
-                            order.customer
-                              ?.city
-                          ]
-                            .filter(
-                              Boolean
-                            )
-                            .join(
-                              ", "
-                            )
-                          ||
-                          "Address not available"
-                        }
-
-                      </strong>
-
-                    </div>
-
-
-                  </div>
-
-
-
-                  {/* PHONE */}
-
-                  <div>
-
-
-                    <span>
-
-                      <i className="bi bi-telephone"></i>
-
-                    </span>
-
-
-                    <div>
-
-                      <small>
-
-                        Phone
-
-                      </small>
-
-
-                      <strong>
-
-                        {
-                          order.customer
-                            ?.phone
-                          ||
-                          "Not available"
-                        }
-
-                      </strong>
-
-                    </div>
-
-
-                  </div>
-
-
-
-                  {/* PAYMENT */}
-
-                  <div>
-
-
-                    <span>
-
-                      <i className="bi bi-credit-card"></i>
-
-                    </span>
-
-
-                    <div>
-
-                      <small>
-
-                        Payment
-
-                      </small>
-
-
-                      <strong>
-
-                        {
-                          order.payment ===
-                          "card"
-                            ?
-                            "Credit / Debit card"
-                            :
-                            "Cash on delivery"
-                        }
-
-                      </strong>
-
-                    </div>
-
-
-                  </div>
-
-
-                </div>
-
-
-
-                <div className="tracking-side-total">
-
-
-                  <span>
-
-                    Order total
-
-                  </span>
-
-
-                  <strong>
-
-                    $
-                    {
-                      total.toFixed(
-                        2
-                      )
-                    }
-
-                  </strong>
-
-
-                </div>
-
-
-              </motion.aside>
-
-
-            </div>
-
-
-          </div>
-
-
-        </div>
-
-
-      </section>
-
-
-    </main>
-
-  );
-
+  const current = STATUS_STEP[rawStatus] ?? 0;
+  return BASE_STEPS.map((st, i) => ({
+    ...st,
+    state: i < current ? "done" : i === current ? (rawStatus === "delivered" ? "done" : "current") : "upcoming",
+  }));
 }
 
+export default function OrderTracking() {
+  const { id: routeId } = useParams();
+  const [searchParams] = useSearchParams();
+  const startId = routeId || searchParams.get("order") || "";
 
-export default OrderTracking;
+  // GET /api/customer/orders (list) + /api/customer/orders/:id (details)
+  const [orders, setOrders] = useState([]);
+  const [queryId, setQueryId] = useState("");
+  const [activeOrder, setActiveOrder] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  async function openOrder(dbId) {
+    setLoading(true);
+    setError("");
+    try {
+      const o = await getOrder(dbId);
+      setActiveOrder({ ...o, city: o.customer.city || o.customer.country || "—" });
+      setQueryId(o.id);
+    } catch (err) {
+      setError(err.status === 404 ? "Order not found." : err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!isCustomer()) {
+      setError("Please sign in with your shopper account to track orders.");
+      setLoading(false);
+      return;
+    }
+    listOrders({ withItems: false })
+      .then((rows) => {
+        setOrders(rows);
+        const first = /^\d+$/.test(startId) ? startId : rows[0]?.dbId;
+        if (first) openOrder(first);
+        else {
+          setLoading(false);
+          setError("You have no orders yet.");
+        }
+      })
+      .catch((err) => {
+        setError(err.message);
+        setLoading(false);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startId]);
+
+  function handleSearch(e) {
+    e.preventDefault();
+    const cleaned = queryId.replace("#", "").trim().toUpperCase();
+    const found = orders.find((o) => o.id.toUpperCase() === cleaned || o.dbId === cleaned);
+    if (found) openOrder(found.dbId);
+    else setError("No order with this number in your account.");
+  }
+
+  const TRACKING_STEPS = activeOrder ? stepsFor(activeOrder.rawStatus) : [];
+
+  if (!activeOrder) {
+    return (
+      <div className="vo-page">
+        <div className="vo-container" style={{ textAlign: "center", padding: "80px 0" }}>
+          <h2>{loading ? "Loading your order..." : error}</h2>
+          {!loading && (
+            <Link to={isCustomer() ? "/products" : "/login?redirect=/order-tracking"} className="vo-btn-emerald" style={{ display: "inline-flex", marginTop: 16 }}>
+              {isCustomer() ? "Shop products" : "Sign in"}
+            </Link>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="vo-page">
+      <div className="vo-container">
+        {/* Hero Banner */}
+        <motion.section
+          className="vo-hero"
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5 }}
+        >
+          <div>
+            <span className="vo-kicker">
+              <i className="bi bi-geo-alt-fill" /> LIVE MULTI-STORE TRACKER
+            </span>
+            <h1>
+              Follow every store,
+              <br />
+              <em>in one live shipment.</em>
+            </h1>
+            <p>
+              Track how your items from multiple boutiques come together into one
+              doorstep delivery.
+            </p>
+          </div>
+
+          <form className="vo-track-search" onSubmit={handleSearch}>
+            <i className="bi bi-upc-scan" />
+            <input
+              type="text"
+              value={queryId}
+              onChange={(e) => setQueryId(e.target.value)}
+              placeholder="Order ID (e.g. VND-84920)"
+            />
+            <button type="submit">Track</button>
+          </form>
+          {error && <p style={{ color: "#c0392b", marginTop: 8 }}>{error}</p>}
+        </motion.section>
+
+        {/* Live Timeline Card */}
+        <motion.section
+          className="vo-card"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.1 }}
+        >
+          <div className="vo-card-top">
+            <div>
+              <span style={{ fontSize: "12px", fontWeight: 700, color: "#556961" }}>
+                CONSOLIDATED SHIPMENT
+              </span>
+              <h2 style={{ fontSize: "26px", fontWeight: 800, margin: "4px 0 0" }}>
+                Order #{activeOrder.id}
+              </h2>
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+              <span className="vo-status-badge">
+                <i className="bi bi-truck" /> {activeOrder.status}
+              </span>
+              <Link to="/order-history" className="vo-btn-emerald">
+                All Orders
+              </Link>
+            </div>
+          </div>
+
+          {/* 4-Stage Stepper */}
+          <div className="vo-stepper">
+            {TRACKING_STEPS.map((step, idx) => (
+              <motion.div
+                key={step.title}
+                className={`vo-step ${step.state}`}
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.15 + idx * 0.08 }}
+              >
+                <div className="vo-step-icon">
+                  <i className={`bi ${step.icon}`} />
+                </div>
+                <h3>{step.title}</h3>
+                <p>{step.desc}</p>
+              </motion.div>
+            ))}
+          </div>
+        </motion.section>
+
+        {/* Boutique-by-Boutique Consolidation Status */}
+        <motion.section
+          className="vo-card"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.2 }}
+        >
+          <div className="vo-card-top" style={{ marginBottom: "20px" }}>
+            <div>
+              <h2 style={{ fontSize: "20px", fontWeight: 800, margin: 0 }}>
+                Boutique Parcel Breakdown ({activeOrder.items.length} items)
+              </h2>
+              <p style={{ fontSize: "13px", color: "#556961", margin: "4px 0 0" }}>
+                Destination: {activeOrder.city} · Total Paid: ${activeOrder.total}
+              </p>
+            </div>
+          </div>
+
+          <div className="vo-parcels-grid">
+            {activeOrder.items.map((item, i) => (
+              <div key={i} className="vo-parcel-card">
+                <div className="vo-parcel-head">
+                  <span className="vo-parcel-store">
+                    <i className="bi bi-patch-check-fill" /> {item.store}
+                  </span>
+                  <span
+                    style={{
+                      fontSize: "11px",
+                      fontWeight: 800,
+                      padding: "3px 9px",
+                      borderRadius: "999px",
+                      background: "#eaf4f0",
+                      color: "#0F5C45",
+                    }}
+                  >
+                    Packed ✓
+                  </span>
+                </div>
+
+                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                  {item.image && (
+                    <img
+                      src={item.image}
+                      alt={item.name}
+                      style={{ width: "52px", height: "52px", objectFit: "contain" }}
+                    />
+                  )}
+                  <div>
+                    <strong style={{ display: "block", fontSize: "14.5px" }}>
+                      {item.name}
+                    </strong>
+                    <span style={{ fontSize: "12.5px", color: "#556961" }}>
+                      Qty: {item.qty || 1} · ${item.price}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </motion.section>
+      </div>
+    </div>
+  );
+}

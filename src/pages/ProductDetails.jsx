@@ -1,2258 +1,710 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { motion, AnimatePresence, useMotionValue, useSpring, useTransform } from "motion/react";
+import "../css/product-details.css";
 import {
-  useEffect,
-  useMemo,
-  useState
-} from "react";
+  addToCart,
+  addToWishlist,
+  getProduct,
+  getReviews,
+  getWishlist,
+  isCustomer,
+  listProducts,
+  postReview,
+  removeFromWishlist
+} from "../api/vendra";
 
-import {
-  AnimatePresence,
-  motion
-} from "motion/react";
+// Builds the extra fields this page shows from a backend product
+function buildDetails(p) {
+  return {
+    ...p,
+    gallery: [p.image],
+    options: [],
+    specs: [
+      ["Category", p.category || "—"],
+      ["Store", p.store || "—"],
+      ["Availability", p.stock],
+      ["Currency", p.currency],
+      ["Product ID", p.id]
+    ]
+  };
+}
 
-import {
-  Link,
-  useNavigate,
-  useParams
-} from "react-router-dom";
-
-
-const PRODUCTS = {
-
-  "Wireless Headphones": {
-    name: "Wireless Headphones",
-    store: "SoundHub",
-    image: "/images/headPhone.png",
-    price: 79,
-    oldPrice: 99,
-    discount: "-20%",
-    rating: 4.8,
-    reviews: 214,
-    category: "Electronics",
-    stock: "In stock",
-
-    description:
-      "Enjoy immersive sound, comfortable ear cushions and long-lasting battery life. Designed for music, work and everyday listening with a clean modern style.",
-
-    features: [
-      {
-        icon: "bi-bluetooth",
-        text: "Bluetooth"
-      },
-      {
-        icon: "bi-battery-charging",
-        text: "30h Battery"
-      },
-      {
-        icon: "bi-soundwave",
-        text: "HD Sound"
-      }
-    ],
-
-    specifications: {
-      Connection: "Bluetooth 5.3",
-      "Battery life": "Up to 30 hours",
-      Charging: "USB-C",
-      Microphone: "Built-in"
-    }
+const staggerContainer = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: { staggerChildren: 0.08, delayChildren: 0.1 },
   },
+};
 
-
-  "Classic Women Watch": {
-    name: "Classic Women Watch",
-    store: "Timeless Co.",
-    image: "/images/whtcheswoman.png",
-    price: 129,
-    oldPrice: null,
-    discount: null,
-    rating: 4.9,
-    reviews: 98,
-    category: "Accessories",
-    stock: "In stock",
-
-    description:
-      "An elegant women's watch designed for everyday wear and special occasions, combining a timeless look with a refined modern finish.",
-
-    features: [
-      {
-        icon: "bi-watch",
-        text: "Elegant Design"
-      },
-      {
-        icon: "bi-droplet",
-        text: "Water Resistant"
-      },
-      {
-        icon: "bi-gem",
-        text: "Premium Finish"
-      }
-    ],
-
-    specifications: {
-      Style: "Classic",
-      Strap: "Metal",
-      Display: "Analog",
-      Warranty: "1 Year"
-    }
+const fadeUpItem = {
+  hidden: { opacity: 0, y: 18 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1] },
   },
+};
 
+export default function ProductDetails() {
+  const { productName, name, id } = useParams();
+  const navigate = useNavigate();
+  const productId = decodeURIComponent(productName || name || id || "");
 
-  "Running Sneakers": {
-    name: "Running Sneakers",
-    store: "Stride",
-    image: "/images/choo.png",
-    price: 95,
-    oldPrice: null,
-    discount: "New",
-    rating: 4.7,
-    reviews: 321,
-    category: "Fashion",
-    stock: "In stock",
+  // GET /api/catalog/products/:id
+  const [product, setProduct] = useState(null);
+  const [loadError, setLoadError] = useState("");
+  const [related, setRelated] = useState([]);
+  const [reviewData, setReviewData] = useState({ average: null, count: 0, data: [] });
+  const [liked, setLiked] = useState(false);
 
-    description:
-      "Lightweight and comfortable sneakers made for everyday movement, workouts and casual wear.",
+  const [activeImg, setActiveImg] = useState("");
+  const [selectedOption, setSelectedOption] = useState("");
+  const [qty, setQty] = useState(1);
+  const [activeTab, setActiveTab] = useState("specs");
+  const [addedToast, setAddedToast] = useState(false);
+  const [justAdded, setJustAdded] = useState(false);
+  const [cartError, setCartError] = useState("");
+  const [myRating, setMyRating] = useState(5);
+  const [myComment, setMyComment] = useState("");
+  const [reviewMsg, setReviewMsg] = useState("");
 
-    features: [
-      {
-        icon: "bi-lightning-charge",
-        text: "Lightweight"
-      },
-      {
-        icon: "bi-wind",
-        text: "Breathable"
-      },
-      {
-        icon: "bi-shield-check",
-        text: "Comfort Fit"
-      }
-    ],
+  // Subtle 3D Mouse Tilt for Product Showcase Frame
+  const mouseX = useMotionValue(0);
+  const mouseY = useMotionValue(0);
+  const rotateX = useSpring(useTransform(mouseY, [-0.5, 0.5], [6, -6]), { stiffness: 180, damping: 20 });
+  const rotateY = useSpring(useTransform(mouseX, [-0.5, 0.5], [-6, 6]), { stiffness: 180, damping: 20 });
 
-    specifications: {
-      Material: "Breathable Mesh",
-      Sole: "Rubber",
-      Fit: "Regular",
-      Usage: "Running & Casual"
+  function handleMouseMove(e) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    mouseX.set((e.clientX - rect.left) / rect.width - 0.5);
+    mouseY.set((e.clientY - rect.top) / rect.height - 0.5);
+  }
+
+  function handleMouseLeave() {
+    mouseX.set(0);
+    mouseY.set(0);
+  }
+
+  function loadReviews() {
+    // GET /api/products/:id/reviews
+    getReviews(productId, { limit: 20 })
+      .then(setReviewData)
+      .catch(() => setReviewData({ average: null, count: 0, data: [] }));
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    setProduct(null);
+    setLoadError("");
+    setQty(1);
+    setCartError("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+
+    getProduct(productId)
+      .then((p) => {
+        if (cancelled) return;
+        const full = buildDetails(p);
+        setProduct(full);
+        setActiveImg(full.image);
+        setSelectedOption(full.options[0] || "");
+        listProducts({ category: full.category, limit: 5 })
+          .then((res) => !cancelled && setRelated(res.data.filter((x) => x.id !== full.id).slice(0, 4)))
+          .catch(() => {});
+      })
+      .catch((err) => !cancelled && setLoadError(err.status === 404 || err.status === 400 ? "Product not found." : err.message));
+
+    loadReviews();
+
+    if (isCustomer()) {
+      getWishlist()
+        .then((rows) => !cancelled && setLiked(rows.some((r) => String(r.productId) === String(productId))))
+        .catch(() => {});
     }
-  },
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [productId]);
 
-
-  "Summer Sunglasses": {
-    name: "Summer Sunglasses",
-    store: "Optica",
-
-    image:
-      "https://images.unsplash.com/photo-1572635196237-14b3f281503f?w=900&q=85",
-
-    price: 45,
-    oldPrice: null,
-    discount: null,
-    rating: 4.6,
-    reviews: 76,
-    category: "Accessories",
-    stock: "In stock",
-
-    description:
-      "Stylish sunglasses with a lightweight frame and comfortable fit, perfect for sunny days and everyday looks.",
-
-    features: [
-      {
-        icon: "bi-sun",
-        text: "UV Protection"
-      },
-      {
-        icon: "bi-stars",
-        text: "Modern Style"
-      },
-      {
-        icon: "bi-feather",
-        text: "Lightweight"
-      }
-    ],
-
-    specifications: {
-      Protection: "UV Protection",
-      Frame: "Lightweight",
-      Style: "Modern",
-      Fit: "Universal"
-    }
-  },
-
-
-  "Instant Camera": {
-    name: "Instant Camera",
-    store: "SnapShop",
-
-    image:
-      "https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?w=900&q=85",
-
-    price: 110,
-    oldPrice: null,
-    discount: null,
-    rating: 4.5,
-    reviews: 142,
-    category: "Electronics",
-    stock: "In stock",
-
-    description:
-      "Capture your favorite moments and print them instantly with a compact camera designed for simple and fun photography.",
-
-    features: [
-      {
-        icon: "bi-camera",
-        text: "Instant Print"
-      },
-      {
-        icon: "bi-lightning",
-        text: "Built-in Flash"
-      },
-      {
-        icon: "bi-image",
-        text: "Easy Photos"
-      }
-    ],
-
-    specifications: {
-      Type: "Instant Camera",
-      Flash: "Built-in",
-      Power: "Battery",
-      Format: "Instant Film"
-    }
-  },
-
-
-  "Urban Backpack": {
-    name: "Urban Backpack",
-    store: "Urban Wear",
-
-    image:
-      "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=900&q=85",
-
-    price: 65,
-    oldPrice: null,
-    discount: null,
-    rating: 4.7,
-    reviews: 188,
-    category: "Fashion",
-    stock: "In stock",
-
-    description:
-      "A practical everyday backpack with modern styling and enough space for work, study or travel essentials.",
-
-    features: [
-      {
-        icon: "bi-backpack",
-        text: "Spacious"
-      },
-      {
-        icon: "bi-laptop",
-        text: "Laptop Pocket"
-      },
-      {
-        icon: "bi-shield-check",
-        text: "Durable"
-      }
-    ],
-
-    specifications: {
-      Material: "Polyester",
-      Capacity: "Medium",
-      Pockets: "Multiple",
-      Usage: "Daily"
-    }
-  },
-
-
-  "Pro Laptop": {
-    name: "Pro Laptop",
-    store: "TechZone",
-
-    image:
-      "https://images.unsplash.com/photo-1496181133206-80ce9b88a853?w=900&q=85",
-
-    price: 1199,
-    oldPrice: null,
-    discount: null,
-    rating: 4.9,
-    reviews: 64,
-    category: "Electronics",
-    stock: "In stock",
-
-    description:
-      "A powerful laptop designed for productivity, study and professional work with a premium modern build.",
-
-    features: [
-      {
-        icon: "bi-cpu",
-        text: "Fast Performance"
-      },
-      {
-        icon: "bi-laptop",
-        text: "Full HD Display"
-      },
-      {
-        icon: "bi-battery-charging",
-        text: "Long Battery"
-      }
-    ],
-
-    specifications: {
-      Display: "Full HD",
-      Storage: "SSD",
-      Memory: "16 GB",
-      Type: "Professional Laptop"
-    }
-  },
-
-
-  "Floral Perfume": {
-    name: "Floral Perfume",
-    store: "Glow Beauty",
-
-    image:
-      "https://images.unsplash.com/photo-1541643600914-78b084683601?w=900&q=85",
-
-    price: 58,
-    oldPrice: 68,
-    discount: "-15%",
-    rating: 4.8,
-    reviews: 230,
-    category: "Beauty",
-    stock: "In stock",
-
-    description:
-      "A soft floral fragrance with an elegant character, designed for a fresh and feminine everyday scent.",
-
-    features: [
-      {
-        icon: "bi-flower1",
-        text: "Floral Scent"
-      },
-      {
-        icon: "bi-stars",
-        text: "Elegant"
-      },
-      {
-        icon: "bi-clock",
-        text: "Long Lasting"
-      }
-    ],
-
-    specifications: {
-      Type: "Eau de Parfum",
-      Scent: "Floral",
-      Style: "Feminine",
-      Usage: "Daily"
-    }
-  },
-
-
-  "Wooden Chair": {
-    name: "Wooden Chair",
-    store: "HomeNest",
-
-    image:
-      "https://images.unsplash.com/photo-1503602642458-232111445657?w=900&q=85",
-
-    price: 149,
-    oldPrice: null,
-    discount: null,
-    rating: 4.4,
-    reviews: 51,
-    category: "Home",
-    stock: "In stock",
-
-    description:
-      "A clean modern wooden chair designed to add warmth and simplicity to dining, office or living spaces.",
-
-    features: [
-      {
-        icon: "bi-house",
-        text: "Modern Home"
-      },
-      {
-        icon: "bi-tree",
-        text: "Wood Finish"
-      },
-      {
-        icon: "bi-shield-check",
-        text: "Durable"
-      }
-    ],
-
-    specifications: {
-      Material: "Wood",
-      Style: "Modern",
-      Usage: "Indoor",
-      Assembly: "Required"
-    }
-  },
-
-
-  "Mini Plant": {
-    name: "Mini Plant",
-    store: "Green Corner",
-
-    image:
-      "https://images.unsplash.com/photo-1485955900006-10f4d324d411?w=900&q=85",
-
-    price: 22,
-    oldPrice: null,
-    discount: null,
-    rating: 4.6,
-    reviews: 119,
-    category: "Home",
-    stock: "In stock",
-
-    description:
-      "A beautiful small indoor plant that adds a fresh green touch to desks, bedrooms and living spaces.",
-
-    features: [
-      {
-        icon: "bi-flower2",
-        text: "Indoor Plant"
-      },
-      {
-        icon: "bi-sun",
-        text: "Easy Care"
-      },
-      {
-        icon: "bi-house-heart",
-        text: "Home Decor"
-      }
-    ],
-
-    specifications: {
-      Type: "Indoor Plant",
-      Size: "Mini",
-      Care: "Easy",
-      Pot: "Included"
-    }
-  },
-
-
-  "Basic White Tee": {
-    name: "Basic White Tee",
-    store: "Urban Wear",
-
-    image:
-      "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=900&q=85",
-
-    price: 19,
-    oldPrice: null,
-    discount: null,
-    rating: 4.3,
-    reviews: 402,
-    category: "Fashion",
-    stock: "In stock",
-
-    description:
-      "A simple everyday white T-shirt with a comfortable fit and versatile style for casual outfits.",
-
-    features: [
-      {
-        icon: "bi-stars",
-        text: "Basic Style"
-      },
-      {
-        icon: "bi-wind",
-        text: "Comfortable"
-      },
-      {
-        icon: "bi-check-circle",
-        text: "Everyday Fit"
-      }
-    ],
-
-    specifications: {
-      Material: "Cotton",
-      Fit: "Regular",
-      Color: "White",
-      Style: "Basic"
-    }
-  },
-
-
-  "Makeup Set": {
-    name: "Makeup Set",
-    store: "Glow Beauty",
-
-    image:
-      "https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?w=900&q=85",
-
-    price: 39,
-    oldPrice: null,
-    discount: "New",
-    rating: 4.7,
-    reviews: 87,
-    category: "Beauty",
-    stock: "In stock",
-
-    description:
-      "A versatile makeup collection with essential products for creating simple everyday or more polished looks.",
-
-    features: [
-      {
-        icon: "bi-stars",
-        text: "Beauty Set"
-      },
-      {
-        icon: "bi-palette",
-        text: "Multiple Shades"
-      },
-      {
-        icon: "bi-bag-heart",
-        text: "Complete Kit"
-      }
-    ],
-
-    specifications: {
-      Type: "Makeup Kit",
-      Pieces: "Multiple",
-      Use: "Face & Eyes",
-      Category: "Beauty"
+  // POST /api/cart/items
+  async function addItemToCart() {
+    setCartError("");
+    try {
+      await addToCart(product, qty, selectedOption || undefined);
+      return true;
+    } catch (err) {
+      setCartError(err.message);
+      return false;
     }
   }
 
-};
+  async function handleAddToCart() {
+    if (!(await addItemToCart())) return;
+    setJustAdded(true);
+    setAddedToast(true);
+    setTimeout(() => setJustAdded(false), 1400);
+    setTimeout(() => setAddedToast(false), 3200);
+  }
 
+  async function handleBuyNow() {
+    if (await addItemToCart()) navigate("/checkout");
+  }
 
-function ProductDetails() {
-
-  const {
-    productName
-  } = useParams();
-
-
-  const navigate =
-    useNavigate();
-
-
-  const decodedName =
-    decodeURIComponent(
-      productName || ""
-    );
-
-
-  const product =
-    PRODUCTS[decodedName]
-    ||
-    PRODUCTS["Wireless Headphones"];
-
-
-  const [quantity, setQuantity] =
-    useState(1);
-
-
-  const [selectedColor, setSelectedColor] =
-    useState("Black");
-
-
-  const [wishlist, setWishlist] =
-    useState(false);
-
-
-  const [activeTab, setActiveTab] =
-    useState("description");
-
-
-  const [added, setAdded] =
-    useState(false);
-
-
-  // =========================================================
-  // PAGE TITLE
-  // =========================================================
-
-  useEffect(
-    () => {
-
-      document.title =
-        `${product.name} — Vendra`;
-
-      setQuantity(1);
-
-      setSelectedColor("Black");
-
-      setActiveTab("description");
-
-      window.scrollTo({
-        top: 0,
-        behavior: "smooth"
-      });
-
-    },
-    [product.name]
-  );
-
-
-  // =========================================================
-  // SAVE
-  // =========================================================
-
-  const saving =
-    product.oldPrice
-      ? product.oldPrice -
-        product.price
-      : 0;
-
-
-  // =========================================================
-  // ADD TO CART
-  // =========================================================
-
-  const addToCart = () => {
-
-    let cart = [];
-
+  // POST / DELETE /api/wishlist
+  async function toggleWishlist() {
+    if (!isCustomer()) {
+      navigate(`/login?redirect=${encodeURIComponent(`/product/${productId}`)}`);
+      return;
+    }
+    const next = !liked;
+    setLiked(next);
     try {
-
-      cart =
-        JSON.parse(
-          localStorage.getItem(
-            "vendraCart"
-          )
-          ||
-          "[]"
-        );
-
-    } catch {
-
-      cart = [];
-
+      if (next) await addToWishlist(productId);
+      else await removeFromWishlist(productId);
+    } catch (err) {
+      setLiked(!next);
+      setCartError(err.message);
     }
+  }
 
-
-    const existing =
-      cart.find(
-        item =>
-          item.name ===
-          product.name
-      );
-
-
-    if (existing) {
-
-      existing.quantity +=
-        quantity;
-
-    } else {
-
-      cart.push({
-
-        name:
-          product.name,
-
-        store:
-          product.store,
-
-        price:
-          product.price,
-
-        image:
-          product.image,
-
-        quantity:
-          quantity,
-
-        color:
-          selectedColor
-
-      });
-
+  // POST /api/products/:id/reviews
+  async function submitReview(e) {
+    e.preventDefault();
+    if (!isCustomer()) {
+      navigate(`/login?redirect=${encodeURIComponent(`/product/${productId}`)}`);
+      return;
     }
+    setReviewMsg("");
+    try {
+      await postReview(productId, myRating, myComment.trim());
+      setMyComment("");
+      setReviewMsg("Thank you! Your review was saved.");
+      loadReviews();
+    } catch (err) {
+      setReviewMsg(err.message);
+    }
+  }
 
-
-    localStorage.setItem(
-      "vendraCart",
-      JSON.stringify(cart)
+  if (!product) {
+    return (
+      <div className="vpd-page">
+        <div className="vpd-container" style={{ textAlign: "center", padding: "80px 0" }}>
+          {loadError ? (
+            <>
+              <h2>{loadError}</h2>
+              <Link to="/products" className="vpd-btn-cart" style={{ display: "inline-flex", width: "auto", marginTop: 16, textDecoration: "none" }}>
+                Back to products
+              </Link>
+            </>
+          ) : (
+            <p>Loading product...</p>
+          )}
+        </div>
+      </div>
     );
+  }
 
-
-    window.dispatchEvent(
-      new Event(
-        "vendra-cart-updated"
-      )
-    );
-
-
-    setAdded(true);
-
-
-    setTimeout(
-      () =>
-        setAdded(false),
-      1200
-    );
-
-  };
-
-
-  // =========================================================
-  // RELATED PRODUCTS
-  // =========================================================
-
-  const relatedProducts =
-    useMemo(
-      () => {
-
-        const sameCategory =
-          Object.values(
-            PRODUCTS
-          ).filter(
-            item =>
-              item.name !==
-                product.name
-              &&
-              item.category ===
-                product.category
-          );
-
-
-        const others =
-          Object.values(
-            PRODUCTS
-          ).filter(
-            item =>
-              item.name !==
-                product.name
-              &&
-              item.category !==
-                product.category
-          );
-
-
-        return [
-          ...sameCategory,
-          ...others
-        ].slice(0, 3);
-
-      },
-      [
-        product.name,
-        product.category
-      ]
-    );
-
-
-  // =========================================================
-  // PAGE
-  // =========================================================
+  const displayRating = Number(reviewData.average ?? product.rating ?? 0);
+  const reviewCount = reviewData.count || product.reviews || 0;
 
   return (
-
-    <main>
-
-
-      {/* =====================================================
-          PRODUCT DETAILS
-      ===================================================== */}
-
-      <section className="product-details-section">
-
-
-        <div className="container">
-
-
-          {/* BREADCRUMB */}
-
-          <motion.nav
-
-            className="product-breadcrumb"
-
-            initial={{
-              opacity: 0,
-              x: -25
-            }}
-
-            animate={{
-              opacity: 1,
-              x: 0
-            }}
-
-          >
-
-            <Link to="/">
-
-              <i className="bi bi-house-door"></i>
-
-              {" "}Home
-
-            </Link>
-
-
-            <i className="bi bi-chevron-right"></i>
-
-
-            <Link to="/products">
-
-              Products
-
-            </Link>
-
-
-            <i className="bi bi-chevron-right"></i>
-
-
-            <span>
-
-              {product.name}
-
-            </span>
-
-          </motion.nav>
-
-
-
-          <div className="row g-5 align-items-start">
-
-
-            {/* =================================================
-                LEFT
-            ================================================= */}
-
-            <div className="col-lg-6">
-
-
-              <motion.div
-
-                className="product-gallery"
-
-                initial={{
-                  opacity: 0,
-                  x: -60,
-                  scale: 0.96
-                }}
-
-                animate={{
-                  opacity: 1,
-                  x: 0,
-                  scale: 1
-                }}
-
-                transition={{
-                  duration: 0.75,
-                  ease: [
-                    0.22,
-                    1,
-                    0.36,
-                    1
-                  ]
-                }}
-
-              >
-
-
-                <div className="product-detail-main-image">
-
-
-                  {product.discount && (
-
-                    <motion.span
-
-                      className="details-sale-badge"
-
-                      initial={{
-                        opacity: 0,
-                        scale: 0.7
-                      }}
-
-                      animate={{
-                        opacity: 1,
-                        scale: 1
-                      }}
-
-                      transition={{
-                        delay: 0.5
-                      }}
-
-                    >
-
-                      {product.discount}
-
-                    </motion.span>
-
-                  )}
-
-
-
-                  <motion.button
-
-                    type="button"
-
-                    className={
-                      `details-wish-btn ${
-                        wishlist
-                          ? "active"
-                          : ""
-                      }`
-                    }
-
-                    whileHover={{
-                      scale: 1.1
-                    }}
-
-                    whileTap={{
-                      scale: 0.85
-                    }}
-
-                    onClick={
-                      () =>
-                        setWishlist(
-                          !wishlist
-                        )
-                    }
-
-                  >
-
-                    <i
-                      className={
-                        wishlist
-                          ? "bi bi-heart-fill"
-                          : "bi bi-heart"
-                      }
-                    ></i>
-
-                  </motion.button>
-
-
-
-                  <AnimatePresence mode="wait">
-
-                    <motion.img
-
-                      key={product.name}
-
-                      src={product.image}
-
-                      alt={product.name}
-
-                      initial={{
-                        opacity: 0,
-                        scale: 0.88,
-                        rotate: -2
-                      }}
-
-                      animate={{
-                        opacity: 1,
-                        scale: 1,
-                        rotate: 0
-                      }}
-
-                      exit={{
-                        opacity: 0,
-                        scale: 0.9
-                      }}
-
-                      transition={{
-                        duration: 0.55
-                      }}
-
-                      whileHover={{
-                        scale: 1.04,
-                        rotate: 1
-                      }}
-
-                    />
-
-                  </AnimatePresence>
-
-
-                </div>
-
-
-
-                {/* THUMBNAILS */}
-
-                <div className="product-thumbnails">
-
-
-                  {[
-                    product.image,
-                    product.image,
-                    product.image
-                  ].map(
-                    (
-                      image,
-                      index
-                    ) => (
-
-                      <motion.button
-
-                        key={index}
-
-                        type="button"
-
-                        className={
-                          `product-thumb ${
-                            index === 0
-                              ? "active"
-                              : ""
-                          }`
-                        }
-
-                        whileHover={{
-                          y: -4
-                        }}
-
-                        whileTap={{
-                          scale: 0.94
-                        }}
-
-                      >
-
-                        <img
-                          src={image}
-                          alt={product.name}
-                        />
-
-                      </motion.button>
-
-                    )
-                  )}
-
-
-                </div>
-
-
-              </motion.div>
-
-
-            </div>
-
-
-
-            {/* =================================================
-                RIGHT
-            ================================================= */}
-
-            <div className="col-lg-6">
-
-
-              <motion.div
-
-                className="product-detail-info"
-
-                initial="hidden"
-
-                animate="visible"
-
-                variants={{
-
-                  hidden: {},
-
-                  visible: {
-
-                    transition: {
-                      staggerChildren: 0.09
-                    }
-
-                  }
-
-                }}
-
-              >
-
-
-                {/* STORE */}
-
-                <motion.div
-
-                  className="details-store"
-
-                  variants={{
-                    hidden: {
-                      opacity: 0,
-                      y: 25
-                    },
-                    visible: {
-                      opacity: 1,
-                      y: 0
-                    }
-                  }}
-
-                >
-
-                  <span className="details-store-icon">
-
-                    <i className="bi bi-shop"></i>
-
-                  </span>
-
-
-                  <span>
-
-                    <small>
-                      Sold by
-                    </small>
-
-                    <strong>
-                      {product.store}
-                    </strong>
-
-                  </span>
-
-
-                  <i className="bi bi-patch-check-fill verified-store"></i>
-
-                </motion.div>
-
-
-
-                {/* TITLE */}
-
-                <motion.h1
-
-                  className="details-product-title"
-
-                  variants={{
-                    hidden: {
-                      opacity: 0,
-                      y: 30
-                    },
-                    visible: {
-                      opacity: 1,
-                      y: 0
-                    }
-                  }}
-
-                >
-
-                  {product.name}
-
-                </motion.h1>
-
-
-
-                {/* RATING */}
-
-                <motion.div
-
-                  className="details-rating"
-
-                  variants={{
-                    hidden: {
-                      opacity: 0,
-                      y: 25
-                    },
-                    visible: {
-                      opacity: 1,
-                      y: 0
-                    }
-                  }}
-
-                >
-
-                  <div className="details-stars">
-
-                    {[1,2,3,4,5].map(
-                      star => (
-
-                        <i
-                          key={star}
-                          className="bi bi-star-fill"
-                        ></i>
-
-                      )
-                    )}
-
-                  </div>
-
-
-                  <strong>
-
-                    {product.rating}
-
-                  </strong>
-
-
-                  <span>
-
-                    {product.reviews} reviews
-
-                  </span>
-
-
-                  <span className="details-divider">
-
-                    |
-
-                  </span>
-
-
-                  <span className="stock-status">
-
-                    <i className="bi bi-check-circle-fill"></i>
-
-                    {" "}{product.stock}
-
-                  </span>
-
-
-                </motion.div>
-
-
-
-                {/* PRICE */}
-
-                <motion.div
-
-                  className="details-price"
-
-                  variants={{
-                    hidden: {
-                      opacity: 0,
-                      y: 25
-                    },
-                    visible: {
-                      opacity: 1,
-                      y: 0
-                    }
-                  }}
-
-                >
-
-                  <strong>
-
-                    ${product.price.toLocaleString()}
-
-                  </strong>
-
-
-                  {product.oldPrice && (
-
-                    <del>
-
-                      ${product.oldPrice.toLocaleString()}
-
-                    </del>
-
-                  )}
-
-
-                  {product.oldPrice && (
-
-                    <span>
-
-                      Save ${saving}
-
-                    </span>
-
-                  )}
-
-
-                </motion.div>
-
-
-
-                {/* DESCRIPTION */}
-
-                <motion.p
-
-                  className="details-description"
-
-                  variants={{
-                    hidden: {
-                      opacity: 0,
-                      y: 25
-                    },
-                    visible: {
-                      opacity: 1,
-                      y: 0
-                    }
-                  }}
-
-                >
-
-                  {product.description}
-
-                </motion.p>
-
-
-
-                {/* FEATURES */}
-
-                <motion.div
-
-                  className="details-features"
-
-                  variants={{
-                    hidden: {
-                      opacity: 0
-                    },
-                    visible: {
-                      opacity: 1
-                    }
-                  }}
-
-                >
-
-
-                  {product.features.map(
-                    feature => (
-
-                      <motion.span
-
-                        key={feature.text}
-
-                        whileHover={{
-                          y: -3,
-                          scale: 1.03
-                        }}
-
-                      >
-
-                        <i
-                          className={
-                            `bi ${feature.icon}`
-                          }
-                        ></i>
-
-                        {feature.text}
-
-                      </motion.span>
-
-                    )
-                  )}
-
-
-                </motion.div>
-
-
-
-                {/* COLOR */}
-
-                <motion.div
-
-                  className="details-option"
-
-                  variants={{
-                    hidden: {
-                      opacity: 0,
-                      y: 20
-                    },
-                    visible: {
-                      opacity: 1,
-                      y: 0
-                    }
-                  }}
-
-                >
-
-
-                  <div className="details-option-header">
-
-                    <strong>
-                      Color
-                    </strong>
-
-                    <span>
-
-                      {selectedColor}
-
-                    </span>
-
-                  </div>
-
-
-
-                  <div className="color-options">
-
-
-                    {[
-                      {
-                        name: "Black",
-                        className:
-                          "color-black"
-                      },
-
-                      {
-                        name: "Purple",
-                        className:
-                          "color-purple"
-                      },
-
-                      {
-                        name: "Silver",
-                        className:
-                          "color-silver"
-                      }
-
-                    ].map(
-                      color => (
-
-                        <motion.button
-
-                          key={color.name}
-
-                          type="button"
-
-                          className={
-                            `color-option ${color.className} ${
-                              selectedColor ===
-                              color.name
-                                ? "active"
-                                : ""
-                            }`
-                          }
-
-                          whileHover={{
-                            scale: 1.12
-                          }}
-
-                          whileTap={{
-                            scale: 0.9
-                          }}
-
-                          onClick={
-                            () =>
-                              setSelectedColor(
-                                color.name
-                              )
-                          }
-
-                        />
-
-                      )
-                    )}
-
-
-                  </div>
-
-
-                </motion.div>
-
-
-
-                {/* QUANTITY */}
-
-                <motion.div
-
-                  className="details-option"
-
-                  variants={{
-                    hidden: {
-                      opacity: 0,
-                      y: 20
-                    },
-                    visible: {
-                      opacity: 1,
-                      y: 0
-                    }
-                  }}
-
-                >
-
-                  <strong>
-                    Quantity
-                  </strong>
-
-
-                  <div className="quantity-control">
-
-
-                    <motion.button
-
-                      type="button"
-
-                      whileTap={{
-                        scale: 0.85
-                      }}
-
-                      onClick={
-                        () =>
-                          setQuantity(
-                            current =>
-                              Math.max(
-                                1,
-                                current - 1
-                              )
-                          )
-                      }
-
-                    >
-
-                      <i className="bi bi-dash"></i>
-
-                    </motion.button>
-
-
-                    <AnimatePresence mode="wait">
-
-                      <motion.span
-
-                        key={quantity}
-
-                        initial={{
-                          opacity: 0,
-                          y: -5
-                        }}
-
-                        animate={{
-                          opacity: 1,
-                          y: 0
-                        }}
-
-                        exit={{
-                          opacity: 0,
-                          y: 5
-                        }}
-
-                      >
-
-                        {quantity}
-
-                      </motion.span>
-
-                    </AnimatePresence>
-
-
-                    <motion.button
-
-                      type="button"
-
-                      whileTap={{
-                        scale: 0.85
-                      }}
-
-                      onClick={
-                        () =>
-                          setQuantity(
-                            current =>
-                              current + 1
-                          )
-                      }
-
-                    >
-
-                      <i className="bi bi-plus"></i>
-
-                    </motion.button>
-
-
-                  </div>
-
-
-                </motion.div>
-
-
-
-                {/* ACTIONS */}
-
-                <motion.div
-
-                  className="details-actions"
-
-                  variants={{
-                    hidden: {
-                      opacity: 0,
-                      y: 25
-                    },
-                    visible: {
-                      opacity: 1,
-                      y: 0
-                    }
-                  }}
-
-                >
-
-
-                  <motion.button
-
-                    type="button"
-
-                    className={
-                      `details-cart-btn ${
-                        added
-                          ? "added"
-                          : ""
-                      }`
-                    }
-
-                    whileHover={{
-                      scale: 1.02
-                    }}
-
-                    whileTap={{
-                      scale: 0.96
-                    }}
-
-                    onClick={
-                      addToCart
-                    }
-
-                  >
-
-                    {added ? (
-
-                      <>
-                        <i className="bi bi-check-lg"></i>
-                        Added
-                      </>
-
-                    ) : (
-
-                      <>
-                        <i className="bi bi-bag-plus"></i>
-                        Add to cart
-                      </>
-
-                    )}
-
-                  </motion.button>
-
-
-
-                  <motion.button
-
-                    type="button"
-
-                    className="details-buy-btn"
-
-                    whileHover={{
-                      scale: 1.02
-                    }}
-
-                    whileTap={{
-                      scale: 0.96
-                    }}
-
-                  >
-
-                    Buy now
-
-                  </motion.button>
-
-
-                </motion.div>
-
-
-
-                {/* SERVICE */}
-
-                <motion.div
-
-                  className="details-service-box"
-
-                  variants={{
-                    hidden: {
-                      opacity: 0,
-                      y: 25
-                    },
-                    visible: {
-                      opacity: 1,
-                      y: 0
-                    }
-                  }}
-
-                >
-
-
-                  <div className="details-service-item">
-
-                    <span>
-                      <i className="bi bi-truck"></i>
-                    </span>
-
-                    <div>
-                      <strong>
-                        Free delivery
-                      </strong>
-
-                      <small>
-                        On orders over $50
-                      </small>
-                    </div>
-
-                  </div>
-
-
-                  <div className="details-service-item">
-
-                    <span>
-                      <i className="bi bi-arrow-repeat"></i>
-                    </span>
-
-                    <div>
-                      <strong>
-                        Easy returns
-                      </strong>
-
-                      <small>
-                        Return within 30 days
-                      </small>
-                    </div>
-
-                  </div>
-
-
-                  <div className="details-service-item">
-
-                    <span>
-                      <i className="bi bi-shield-check"></i>
-                    </span>
-
-                    <div>
-                      <strong>
-                        Secure payment
-                      </strong>
-
-                      <small>
-                        Protected checkout
-                      </small>
-                    </div>
-
-                  </div>
-
-
-                </motion.div>
-
-
-              </motion.div>
-
-
-            </div>
-
-
-          </div>
-
-
-        </div>
-
-
-      </section>
-
-
-
-      {/* =====================================================
-          INFORMATION TABS
-      ===================================================== */}
-
-      <section className="product-info-section">
-
-
-        <div className="container">
-
-
-          <motion.div
-
-            className="product-info-card"
-
-            initial={{
-              opacity: 0,
-              y: 45
-            }}
-
-            whileInView={{
-              opacity: 1,
-              y: 0
-            }}
-
-            viewport={{
-              once: true,
-              amount: 0.2
-            }}
-
-          >
-
-
-            <div className="details-tabs">
-
-
-              {[
-                {
-                  id: "description",
-                  label: "Description"
-                },
-
-                {
-                  id: "specifications",
-                  label: "Specifications"
-                },
-
-                {
-                  id: "reviews",
-                  label:
-                    `Reviews (${product.reviews})`
-                }
-
-              ].map(
-                tab => (
-
-                  <button
-
-                    key={tab.id}
-
-                    type="button"
-
-                    className={
-                      `details-tab ${
-                        activeTab ===
-                        tab.id
-                          ? "active"
-                          : ""
-                      }`
-                    }
-
-                    onClick={
-                      () =>
-                        setActiveTab(
-                          tab.id
-                        )
-                    }
-
-                  >
-
-                    {tab.label}
-
-                  </button>
-
-                )
-              )}
-
-
-            </div>
-
-
-
-            <AnimatePresence mode="wait">
-
-
-              {/* DESCRIPTION */}
-
-              {activeTab ===
-              "description" && (
-
-                <motion.div
-
-                  key="description"
-
-                  className="details-tab-content active"
-
-                  initial={{
-                    opacity: 0,
-                    y: 15
-                  }}
-
-                  animate={{
-                    opacity: 1,
-                    y: 0
-                  }}
-
-                  exit={{
-                    opacity: 0,
-                    y: -10
-                  }}
-
-                >
-
-                  <h3>
-
-                    About this product
-
-                  </h3>
-
-
-                  <p>
-
-                    {product.description}
-
-                  </p>
-
-
-                  <div className="description-benefits">
-
-
-                    {product.features.map(
-                      feature => (
-
-                        <div key={feature.text}>
-
-                          <i className="bi bi-check2"></i>
-
-                          {feature.text}
-
-                        </div>
-
-                      )
-                    )}
-
-
-                  </div>
-
-
-                </motion.div>
-
-              )}
-
-
-
-              {/* SPECS */}
-
-              {activeTab ===
-              "specifications" && (
-
-                <motion.div
-
-                  key="specifications"
-
-                  className="details-tab-content active"
-
-                  initial={{
-                    opacity: 0,
-                    y: 15
-                  }}
-
-                  animate={{
-                    opacity: 1,
-                    y: 0
-                  }}
-
-                  exit={{
-                    opacity: 0,
-                    y: -10
-                  }}
-
-                >
-
-                  <div className="specifications-grid">
-
-
-                    {Object.entries(
-                      product.specifications
-                    ).map(
-                      (
-                        [
-                          key,
-                          value
-                        ]
-                      ) => (
-
-                        <div key={key}>
-
-                          <span>
-                            {key}
-                          </span>
-
-                          <strong>
-                            {value}
-                          </strong>
-
-                        </div>
-
-                      )
-                    )}
-
-
-                  </div>
-
-
-                </motion.div>
-
-              )}
-
-
-
-              {/* REVIEWS */}
-
-              {activeTab ===
-              "reviews" && (
-
-                <motion.div
-
-                  key="reviews"
-
-                  className="details-tab-content active"
-
-                  initial={{
-                    opacity: 0,
-                    y: 15
-                  }}
-
-                  animate={{
-                    opacity: 1,
-                    y: 0
-                  }}
-
-                  exit={{
-                    opacity: 0,
-                    y: -10
-                  }}
-
-                >
-
-                  <div className="review-score">
-
-
-                    <strong>
-
-                      {product.rating}
-
-                    </strong>
-
-
-                    <div>
-
-                      <div className="details-stars">
-
-                        {[1,2,3,4,5].map(
-                          star => (
-
-                            <i
-                              key={star}
-                              className="bi bi-star-fill"
-                            ></i>
-
-                          )
-                        )}
-
-                      </div>
-
-
-                      <span>
-
-                        Based on {product.reviews} reviews
-
-                      </span>
-
-                    </div>
-
-
-                  </div>
-
-
-                </motion.div>
-
-              )}
-
-
-            </AnimatePresence>
-
-
-          </motion.div>
-
-
-        </div>
-
-
-      </section>
-
-
-
-      {/* =====================================================
-          RELATED PRODUCTS
-      ===================================================== */}
-
-      <section className="related-products section">
-
-
-        <div className="container">
-
-
-          <div className="section-head">
-
-
-            <div>
-
-              <span className="section-label">
-
-                You may also like
-
-              </span>
-
-
-              <h2 className="section-title">
-
-                Related products
-
-              </h2>
-
-            </div>
-
-
-            <Link
-              to="/products"
-              className="view-all"
+    <div className="vpd-page">
+      <div className="vpd-container">
+        {/* Animated Breadcrumb */}
+        <motion.nav
+          className="vpd-breadcrumb"
+          aria-label="Breadcrumb"
+          initial={{ opacity: 0, y: -12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4 }}
+        >
+          <Link to="/">Home</Link>
+          <i className="bi bi-chevron-right" />
+          <Link to="/products">Products</Link>
+          <i className="bi bi-chevron-right" />
+          <span>{product.category}</span>
+          <i className="bi bi-chevron-right" />
+          <strong style={{ color: "#10211A" }}>{product.name}</strong>
+        </motion.nav>
+
+        {/* Main Showcase Card */}
+        <section className="vpd-stage" style={{ perspective: 1000 }}>
+          {/* Left: Interactive 3D-Tilt Gallery */}
+          <div className="vpd-gallery">
+            <motion.div
+              className="vpd-main-frame"
+              style={{ rotateX, rotateY, transformStyle: "preserve-3d" }}
+              onMouseMove={handleMouseMove}
+              onMouseLeave={handleMouseLeave}
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.55 }}
             >
+              {product.badge && (
+                <motion.span
+                  className="vpd-floating-badge"
+                  initial={{ opacity: 0, x: -12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: 0.25 }}
+                >
+                  {product.badge}
+                </motion.span>
+              )}
 
-              View all
+              <AnimatePresence mode="wait">
+                <motion.img
+                  key={activeImg}
+                  src={activeImg}
+                  alt={product.name}
+                  initial={{ opacity: 0, scale: 0.9, y: 12 }}
+                  animate={{
+                    opacity: 1,
+                    scale: 1,
+                    y: [0, -7, 0],
+                  }}
+                  exit={{ opacity: 0, scale: 0.92, y: -10 }}
+                  transition={{
+                    opacity: { duration: 0.3 },
+                    scale: { duration: 0.35 },
+                    y: { duration: 5, repeat: Infinity, ease: "easeInOut" },
+                  }}
+                />
+              </AnimatePresence>
+            </motion.div>
 
-              <i className="bi bi-arrow-right ms-2"></i>
-
-            </Link>
-
-
+            {product.gallery.length > 1 && (
+              <div className="vpd-thumbs">
+                {product.gallery.map((img, i) => (
+                  <motion.button
+                    key={i}
+                    type="button"
+                    whileHover={{ y: -3, scale: 1.03 }}
+                    whileTap={{ scale: 0.96 }}
+                    className={`vpd-thumb ${activeImg === img ? "active" : ""}`}
+                    onClick={() => setActiveImg(img)}
+                  >
+                    <img src={img} alt="" />
+                  </motion.button>
+                ))}
+              </div>
+            )}
           </div>
 
-
-
-          <div className="row g-4">
-
-
-            {relatedProducts.map(
-              (
-                item,
-                index
-              ) => (
-
-                <motion.div
-
-                  className="col-sm-6 col-lg-4"
-
-                  key={item.name}
-
-                  initial={{
-                    opacity: 0,
-                    y: 45
-                  }}
-
-                  whileInView={{
-                    opacity: 1,
-                    y: 0
-                  }}
-
-                  viewport={{
-                    once: true
-                  }}
-
-                  transition={{
-                    delay:
-                      index * 0.12
-                  }}
-
+          {/* Right: Staggered Details & Controls */}
+          <motion.div
+            className="vpd-info"
+            variants={staggerContainer}
+            initial="hidden"
+            animate="visible"
+          >
+            {/* Boutique Store Strip */}
+            <motion.div variants={fadeUpItem} className="vpd-store-card">
+              <div className="vpd-store-left">
+                <div className="vpd-store-icon">{product.store[0]}</div>
+                <div>
+                  <div className="vpd-store-title">
+                    {product.store} <i className="bi bi-patch-check-fill" />
+                  </div>
+                  <div className="vpd-store-sub">
+                    Verified Vendra Boutique · {product.category}
+                  </div>
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <button
+                  type="button"
+                  onClick={toggleWishlist}
+                  aria-label="Save to wishlist"
+                  className="vpd-store-link"
+                  style={{ border: 0, cursor: "pointer" }}
                 >
+                  <i className={`bi ${liked ? "bi-heart-fill" : "bi-heart"}`} />
+                </button>
+                <Link to={`/products?store=${encodeURIComponent(product.storeSlug)}`} className="vpd-store-link">
+                  Visit Store
+                </Link>
+              </div>
+            </motion.div>
 
+            <motion.h1 variants={fadeUpItem} className="vpd-title">
+              {product.name}
+            </motion.h1>
 
-                  <motion.article
+            <motion.div variants={fadeUpItem} className="vpd-rating-row">
+              <div className="vpd-stars">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <i key={n} className={`bi ${n <= Math.round(displayRating) ? "bi-star-fill" : "bi-star"}`} />
+                ))}
+              </div>
+              <strong>{displayRating.toFixed(1)}</strong>
+              <span style={{ color: "#556961" }}>
+                ({reviewCount} verified reviews)
+              </span>
+              <span className="vpd-stock-pill">{product.stock}</span>
+            </motion.div>
 
-                    className="product-card"
+            {/* Price Panel */}
+            <motion.div variants={fadeUpItem} className="vpd-price-panel">
+              <span className="vpd-price-main">${product.price}</span>
+              {product.oldPrice && (
+                <>
+                  <span className="vpd-price-old">${product.oldPrice}</span>
+                  <span className="vpd-save-tag">
+                    You save ${product.oldPrice - product.price}
+                  </span>
+                </>
+              )}
+            </motion.div>
 
-                    whileHover={{
-                      y: -8
-                    }}
+            <motion.p variants={fadeUpItem} className="vpd-summary">
+              {product.desc}
+            </motion.p>
 
-                    onClick={
-                      () =>
-                        navigate(
-                          `/product/${encodeURIComponent(
-                            item.name
-                          )}`
-                        )
-                    }
-
-                    style={{
-                      cursor: "pointer"
-                    }}
-
+            {/* Variant / Option Picker (only if the product has options) */}
+            {product.options.length > 0 && (
+            <motion.div variants={fadeUpItem} className="vpd-option-group">
+              <span className="vpd-option-label">
+                Select Edition / Option: <strong>{selectedOption}</strong>
+              </span>
+              <div className="vpd-swatches">
+                {product.options.map((opt) => (
+                  <motion.button
+                    key={opt}
+                    type="button"
+                    whileHover={{ y: -2 }}
+                    whileTap={{ scale: 0.96 }}
+                    className={`vpd-swatch-btn ${
+                      selectedOption === opt ? "active" : ""
+                    }`}
+                    onClick={() => setSelectedOption(opt)}
                   >
-
-
-                    <div className="product-img">
-
-                      {item.discount && (
-
-                        <span
-                          className={
-                            `product-tag ${
-                              item.discount ===
-                              "New"
-                                ? "tag-new"
-                                : ""
-                            }`
-                          }
-                        >
-
-                          {item.discount}
-
-                        </span>
-
-                      )}
-
-
-                      <img
-                        src={item.image}
-                        alt={item.name}
-                      />
-
-                    </div>
-
-
-                    <div className="product-body">
-
-                      <span className="product-store">
-
-                        {item.store}
-
-                      </span>
-
-
-                      <h3 className="product-name">
-
-                        {item.name}
-
-                      </h3>
-
-
-                      <div className="product-rating">
-
-                        <i className="bi bi-star-fill"></i>
-
-                        {" "}
-                        {item.rating}
-
-                        <span>
-
-                          ({item.reviews})
-
-                        </span>
-
-                      </div>
-
-
-                      <div className="product-footer">
-
-                        <div className="product-price">
-
-                          ${item.price}
-
-                        </div>
-
-
-                        <button
-                          className="add-btn"
-                          type="button"
-                        >
-
-                          <i className="bi bi-arrow-right"></i>
-
-                        </button>
-
-                      </div>
-
-                    </div>
-
-
-                  </motion.article>
-
-
-                </motion.div>
-
-              )
+                    {opt}
+                  </motion.button>
+                ))}
+              </div>
+            </motion.div>
             )}
 
+            {/* Quantity & Action Buttons */}
+            <motion.div variants={fadeUpItem} className="vpd-actions">
+              <div className="vpd-qty" aria-label="Quantity selector">
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.88 }}
+                  onClick={() => setQty((q) => Math.max(1, q - 1))}
+                  aria-label="Decrease quantity"
+                >
+                  −
+                </motion.button>
+                <motion.span
+                  key={qty}
+                  initial={{ scale: 1.3, color: "#F28C28" }}
+                  animate={{ scale: 1, color: "#10211A" }}
+                  transition={{ duration: 0.2 }}
+                >
+                  {qty}
+                </motion.span>
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.88 }}
+                  onClick={() => setQty((q) => q + 1)}
+                  aria-label="Increase quantity"
+                >
+                  +
+                </motion.button>
+              </div>
 
+              <motion.button
+                type="button"
+                className="vpd-btn-cart"
+                whileHover={{ scale: 1.02, y: -2 }}
+                whileTap={{ scale: 0.96 }}
+                onClick={handleAddToCart}
+              >
+                {justAdded ? (
+                  <>
+                    <i className="bi bi-check-circle-fill" /> Added to Cart!
+                  </>
+                ) : (
+                  <>
+                    <i className="bi bi-bag-plus-fill" /> Add to Unified Cart · $
+                    {product.price * qty}
+                  </>
+                )}
+              </motion.button>
+
+              <motion.button
+                type="button"
+                className="vpd-btn-buy"
+                whileHover={{ scale: 1.02, y: -2 }}
+                whileTap={{ scale: 0.96 }}
+                onClick={handleBuyNow}
+              >
+                Buy Now
+              </motion.button>
+
+              {cartError && (
+                <p role="alert" style={{ color: "#c0392b", fontSize: 13.5, marginTop: 10 }}>
+                  <i className="bi bi-exclamation-circle" /> {cartError}
+                </p>
+              )}
+            </motion.div>
+
+            {/* Trust Guarantees */}
+            <motion.div variants={fadeUpItem} className="vpd-guarantees">
+              <div className="vpd-guarantee-item">
+                <i className="bi bi-truck" />
+                <span>Free Express Delivery over $50</span>
+              </div>
+              <div className="vpd-guarantee-item">
+                <i className="bi bi-shield-check" />
+                <span>Protected by Vendra Pay</span>
+              </div>
+              <div className="vpd-guarantee-item">
+                <i className="bi bi-arrow-counterclockwise" />
+                <span>30-Day Hassle-Free Returns</span>
+              </div>
+            </motion.div>
+          </motion.div>
+        </section>
+
+        {/* Animated Specifications & Shipping Tabs */}
+        <motion.section
+          className="vpd-tabs-box"
+          initial={{ opacity: 0, y: 24 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.2 }}
+          transition={{ duration: 0.5 }}
+        >
+          <div className="vpd-tab-nav">
+            <button
+              type="button"
+              className={`vpd-tab-btn ${activeTab === "specs" ? "active" : ""}`}
+              onClick={() => setActiveTab("specs")}
+            >
+              Specifications
+            </button>
+            <button
+              type="button"
+              className={`vpd-tab-btn ${
+                activeTab === "shipping" ? "active" : ""
+              }`}
+              onClick={() => setActiveTab("shipping")}
+            >
+              Multi-Store Shipping
+            </button>
+            <button
+              type="button"
+              className={`vpd-tab-btn ${activeTab === "reviews" ? "active" : ""}`}
+              onClick={() => setActiveTab("reviews")}
+            >
+              Reviews ({reviewCount})
+            </button>
           </div>
 
+          <AnimatePresence mode="wait">
+            {activeTab === "reviews" ? (
+              <motion.div
+                key="reviews"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.25 }}
+              >
+                {reviewData.data.length === 0 && (
+                  <p style={{ color: "#556961" }}>No reviews yet. Be the first to review this product.</p>
+                )}
+                {reviewData.data.map((r) => (
+                  <div key={r.id} className="vpd-spec-row" style={{ display: "block" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between" }}>
+                      <strong>{r.author}</strong>
+                      <span>{new Date(r.created_at).toLocaleDateString()}</span>
+                    </div>
+                    <div style={{ color: "#F28C28" }}>
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <i key={n} className={`bi ${n <= r.rating ? "bi-star-fill" : "bi-star"}`} />
+                      ))}
+                    </div>
+                    {r.comment && <p style={{ margin: "6px 0 0", color: "#334" }}>{r.comment}</p>}
+                  </div>
+                ))}
 
-        </div>
+                <form onSubmit={submitReview} style={{ marginTop: 20 }}>
+                  <strong>Write a review</strong>
+                  <div style={{ color: "#F28C28", fontSize: 22, margin: "6px 0" }}>
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <i
+                        key={n}
+                        role="button"
+                        aria-label={`${n} stars`}
+                        className={`bi ${n <= myRating ? "bi-star-fill" : "bi-star"}`}
+                        onClick={() => setMyRating(n)}
+                        style={{ cursor: "pointer", marginRight: 4 }}
+                      />
+                    ))}
+                  </div>
+                  <textarea
+                    rows={3}
+                    maxLength={2000}
+                    value={myComment}
+                    onChange={(e) => setMyComment(e.target.value)}
+                    placeholder="Share your thoughts about this product..."
+                    style={{ width: "100%", borderRadius: 12, border: "1px solid #cde0d7", padding: 12 }}
+                  />
+                  <button type="submit" className="vpd-btn-cart" style={{ width: "auto", marginTop: 10 }}>
+                    Submit review
+                  </button>
+                  {reviewMsg && <p style={{ marginTop: 8 }}>{reviewMsg}</p>}
+                </form>
+              </motion.div>
+            ) : activeTab === "specs" ? (
+              <motion.div
+                key="specs"
+                className="vpd-specs-grid"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.25 }}
+              >
+                {product.specs.map(([label, value]) => (
+                  <div key={label} className="vpd-spec-row">
+                    <span>{label}</span>
+                    <strong>{value}</strong>
+                  </div>
+                ))}
+              </motion.div>
+            ) : (
+              <motion.p
+                key="shipping"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.25 }}
+                style={{ color: "#556961", lineHeight: 1.7, margin: 0 }}
+              >
+                Orders placed with <strong>{product.store}</strong> can be
+                combined in your single Vendra cart alongside items from any
+                other verified store. Track every boutique shipment from one
+                unified dashboard with guaranteed doorstep delivery within 2–4
+                business days.
+              </motion.p>
+            )}
+          </AnimatePresence>
+        </motion.section>
 
+        {/* Related Finds */}
+        <motion.section
+          initial={{ opacity: 0, y: 24 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.15 }}
+          transition={{ duration: 0.5 }}
+        >
+          <div className="vpd-related-head">
+            <div>
+              <span
+                style={{
+                  fontSize: "11px",
+                  fontWeight: 800,
+                  letterSpacing: "1.6px",
+                  color: "#0F5C45",
+                  textTransform: "uppercase",
+                }}
+              >
+                COMPLETE YOUR CART
+              </span>
+              <h2>More curated finds</h2>
+            </div>
+            <Link
+              to="/products"
+              style={{
+                color: "#0F5C45",
+                fontWeight: 700,
+                textDecoration: "none",
+              }}
+            >
+              Browse all →
+            </Link>
+          </div>
 
-      </section>
+          <div className="vpd-related-grid">
+            {related.map((item, index) => (
+              <motion.div
+                key={item.id}
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ delay: index * 0.08, duration: 0.4 }}
+                whileHover={{ y: -6 }}
+              >
+                <Link
+                  to={`/product/${encodeURIComponent(item.id)}`}
+                  className="vpd-rel-card"
+                  style={{ height: "100%" }}
+                >
+                  <div className="vpd-rel-img">
+                    <img src={item.image} alt={item.name} loading="lazy" />
+                  </div>
+                  <span
+                    style={{
+                      fontSize: "12px",
+                      fontWeight: 700,
+                      color: "#0F5C45",
+                    }}
+                  >
+                    {item.store}
+                  </span>
+                  <strong style={{ fontSize: "16px", margin: "4px 0 8px" }}>
+                    {item.name}
+                  </strong>
+                  <span
+                    style={{
+                      marginTop: "auto",
+                      fontWeight: 800,
+                      color: "#F28C28",
+                      fontSize: "16px",
+                    }}
+                  >
+                    ${item.price}
+                  </span>
+                </Link>
+              </motion.div>
+            ))}
+          </div>
+        </motion.section>
+      </div>
 
-
-    </main>
-
+      {/* Added to Cart Toast */}
+      <AnimatePresence>
+        {addedToast && (
+          <motion.div
+            className="vpd-toast"
+            initial={{ opacity: 0, y: 24, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 24, scale: 0.95 }}
+          >
+            <i
+              className="bi bi-bag-check-fill"
+              style={{ color: "#F28C28", fontSize: "18px" }}
+            />
+            <span>
+              Added {qty}× <strong>{product.name}</strong> to your cart.
+            </span>
+            <Link
+              to="/cart"
+              style={{
+                color: "#F28C28",
+                fontWeight: 800,
+                textDecoration: "none",
+                marginLeft: "6px",
+              }}
+            >
+              Open Cart →
+            </Link>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
-
 }
-
-
-export default ProductDetails;

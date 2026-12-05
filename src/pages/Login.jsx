@@ -1,1212 +1,340 @@
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import {
-  useEffect,
-  useState
-} from "react";
-
-import {
+  motion,
   AnimatePresence,
-  motion
+  useMotionValue,
+  useSpring,
+  useTransform,
 } from "motion/react";
+import "../css/auth-editorial.css";
+import { login } from "../api/vendra";
 
-import {
-  Link,
-  useNavigate
-} from "react-router-dom";
+const panelStagger = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: { staggerChildren: 0.09, delayChildren: 0.2 },
+  },
+};
 
+const itemSlideUp = {
+  hidden: { opacity: 0, y: 18 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1] },
+  },
+};
 
-function Login() {
+const PERKS = [
+  {
+    icon: "bi-bag-check-fill",
+    text: "Sync your 3D multi-store cart across devices",
+  },
+  {
+    icon: "bi-credit-card-2-front-fill",
+    text: "One-tap checkout with Vendra Pay protection",
+  },
+  {
+    icon: "bi-geo-alt-fill",
+    text: "Real-time tracking for all boutique parcels",
+  },
+];
 
-  const navigate =
-    useNavigate();
+export default function Login() {
+  const navigate = useNavigate();
+  const [role, setRole] = useState("shopper");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Subtle 3D Mouse Tilt for the whole Auth Card
+  const mouseX = useMotionValue(0);
+  const mouseY = useMotionValue(0);
+  const rotateX = useSpring(useTransform(mouseY, [-0.5, 0.5], [2.5, -2.5]), {
+    stiffness: 150,
+    damping: 22,
+  });
+  const rotateY = useSpring(useTransform(mouseX, [-0.5, 0.5], [-2.5, 2.5]), {
+    stiffness: 150,
+    damping: 22,
+  });
 
-  // =========================================================
-  // STATE
-  // =========================================================
+  function handleMouseMove(e) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    mouseX.set((e.clientX - rect.left) / rect.width - 0.5);
+    mouseY.set((e.clientY - rect.top) / rect.height - 0.5);
+  }
 
-  const [email, setEmail] =
-    useState("");
+  function handleMouseLeave() {
+    mouseX.set(0);
+    mouseY.set(0);
+  }
 
+  const [error, setError] = useState("");
 
-  const [password, setPassword] =
-    useState("");
-
-
-  const [rememberMe, setRememberMe] =
-    useState(false);
-
-
-  const [showPassword, setShowPassword] =
-    useState(false);
-
-
-  const [emailError, setEmailError] =
-    useState("");
-
-
-  const [passwordError, setPasswordError] =
-    useState("");
-
-
-  const [toast, setToast] =
-    useState("");
-
-
-  // =========================================================
-  // START
-  // =========================================================
-
-  useEffect(
-    () => {
-
-      document.title =
-        "Sign In — Vendra";
-
-
-      const rememberedEmail =
-        localStorage.getItem(
-          "vendraRememberedEmail"
-        );
-
-
-      if (
-        rememberedEmail
-      ) {
-
-        setEmail(
-          rememberedEmail
-        );
-
-        setRememberMe(
-          true
-        );
-
+  // POST /api/auth/login
+  async function handleSubmit(e) {
+    e.preventDefault();
+    if (isSubmitting) return;
+    setError("");
+    setIsSubmitting(true);
+    try {
+      const user = await login(email.trim().toLowerCase(), password);
+      if (role === "seller" && user.role !== "merchant") {
+        setError("Signed in, but this account is a shopper account (not a store owner).");
       }
-
-    },
-    []
-  );
-
-
-  // =========================================================
-  // TOAST
-  // =========================================================
-
-  const showToastMessage =
-    message => {
-
-      setToast(
-        message
-      );
-
-
-      setTimeout(
-        () => {
-
-          setToast("");
-
-        },
-        1800
-      );
-
-    };
-
-
-  // =========================================================
-  // EMAIL VALIDATION
-  // =========================================================
-
-  const validateEmail = () => {
-
-    const value =
-      email.trim();
-
-
-    if (
-      !value
-    ) {
-
-      setEmailError(
-        "Please enter your email address."
-      );
-
-      return false;
-
+      const redirect = new URLSearchParams(window.location.search).get("redirect") || "/";
+      setTimeout(() => navigate(redirect.startsWith("/") ? redirect : "/"), 550);
+    } catch (err) {
+      setError(err.status === 401 ? "Incorrect email or password." : err.message);
+      setIsSubmitting(false);
     }
-
-
-    const emailPattern =
-      /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-
-    if (
-      !emailPattern.test(
-        value
-      )
-    ) {
-
-      setEmailError(
-        "Please enter a valid email address."
-      );
-
-      return false;
-
-    }
-
-
-    setEmailError("");
-
-    return true;
-
-  };
-
-
-  // =========================================================
-  // PASSWORD VALIDATION
-  // =========================================================
-
-  const validatePassword = () => {
-
-    if (
-      !password
-    ) {
-
-      setPasswordError(
-        "Please enter your password."
-      );
-
-      return false;
-
-    }
-
-
-    if (
-      password.length < 6
-    ) {
-
-      setPasswordError(
-        "Password must contain at least 6 characters."
-      );
-
-      return false;
-
-    }
-
-
-    setPasswordError("");
-
-    return true;
-
-  };
-
-
-  // =========================================================
-  // LOGIN
-  // =========================================================
-
-  const handleSubmit =
-    event => {
-
-      event.preventDefault();
-
-
-      const emailValid =
-        validateEmail();
-
-
-      const passwordValid =
-        validatePassword();
-
-
-      if (
-        !emailValid
-        ||
-        !passwordValid
-      ) {
-
-        return;
-
-      }
-
-
-      // Remember email
-
-      if (
-        rememberMe
-      ) {
-
-        localStorage.setItem(
-          "vendraRememberedEmail",
-          email.trim()
-        );
-
-      } else {
-
-        localStorage.removeItem(
-          "vendraRememberedEmail"
-        );
-
-      }
-
-
-      // Demo frontend login
-
-      const user = {
-
-        email:
-          email.trim(),
-
-        name:
-          email
-            .split("@")[0],
-
-        loggedIn:
-          true
-
-      };
-
-
-      localStorage.setItem(
-        "vendraUser",
-        JSON.stringify(
-          user
-        )
-      );
-
-
-      window.dispatchEvent(
-        new Event(
-          "vendra-user-updated"
-        )
-      );
-
-
-      showToastMessage(
-        "Signed in successfully"
-      );
-
-
-      setTimeout(
-        () => {
-
-          navigate(
-            "/"
-          );
-
-        },
-        500
-      );
-
-    };
-
-
-  // =========================================================
-  // DEMO LOGIN
-  // =========================================================
-
-  const fillDemoAccount = () => {
-
-    setEmail(
-      "demo@vendra.com"
-    );
-
-    setPassword(
-      "123456"
-    );
-
-    setRememberMe(
-      true
-    );
-
-    setEmailError("");
-
-    setPasswordError("");
-
-
-    showToastMessage(
-      "Demo account filled in"
-    );
-
-  };
-
-
-  // =========================================================
-  // FORGOT PASSWORD
-  // =========================================================
-
-  const forgotPassword = () => {
-
-    showToastMessage(
-      "Password recovery will be connected later"
-    );
-
-  };
-
-
-  // =========================================================
-  // PAGE
-  // =========================================================
+  }
 
   return (
-
-    <main>
-
-
-      <section className="auth-page">
-
-
-        <div className="container">
-
-
+    <div className="va-page" style={{ perspective: 1200 }}>
+      <motion.div
+        className="va-shell"
+        style={{ rotateX, rotateY, transformStyle: "preserve-3d" }}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
+        initial={{ opacity: 0, scale: 0.94, y: 28 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+      >
+        {/* Left Emerald Showcase Panel */}
+        <motion.div
+          className="va-visual-panel"
+          initial={{ opacity: 0, x: -30 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.6, delay: 0.1 }}
+        >
+          {/* Visible Moving Light Orbs */}
           <motion.div
-
-            className="auth-layout"
-
-            initial={{
-              opacity: 0,
-              y: 35,
-              scale: 0.98
-            }}
-
+            className="va-aurora-orb"
             animate={{
-              opacity: 1,
-              y: 0,
-              scale: 1
+              x: [0, -28, 15, 0],
+              y: [0, 22, -12, 0],
+              scale: [1, 1.25, 0.95, 1],
             }}
-
-            transition={{
-              duration: 0.7,
-              ease: [
-                0.22,
-                1,
-                0.36,
-                1
-              ]
+            transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
+          />
+          <motion.div
+            className="va-aurora-orb-secondary"
+            animate={{
+              x: [0, 24, -15, 0],
+              y: [0, -20, 14, 0],
+              scale: [1, 1.2, 1],
             }}
+            transition={{ duration: 9, repeat: Infinity, ease: "easeInOut" }}
+          />
 
-          >
+          <div style={{ position: "relative", zIndex: 2 }}>
+            <motion.span
+              className="va-brand-pill"
+              animate={{
+                boxShadow: [
+                  "0 0 0px rgba(242,140,40,0)",
+                  "0 0 18px rgba(242,140,40,0.45)",
+                  "0 0 0px rgba(242,140,40,0)",
+                ],
+              }}
+              transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
+            >
+              <i className="bi bi-stars" /> VENDRA MEMBER ACCESS
+            </motion.span>
 
-
-            {/* =================================================
-                LEFT SIDE
-            ================================================= */}
-
-            <div className="auth-visual">
-
-
+            <AnimatePresence mode="wait">
               <motion.div
-
-                className="auth-visual-content"
-
-                initial="hidden"
-
-                animate="visible"
-
-                variants={{
-
-                  hidden: {},
-
-                  visible: {
-
-                    transition: {
-                      staggerChildren: 0.1
-                    }
-
-                  }
-
-                }}
-
+                key={role}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ duration: 0.3 }}
               >
-
-
-                <motion.span
-
-                  className="auth-badge"
-
-                  variants={{
-                    hidden: {
-                      opacity: 0,
-                      y: 20
-                    },
-                    visible: {
-                      opacity: 1,
-                      y: 0
-                    }
-                  }}
-
-                >
-
-                  <i className="bi bi-person-check"></i>
-
-                  Welcome back
-
-                </motion.span>
-
-
-
-                <motion.h1
-
-                  variants={{
-                    hidden: {
-                      opacity: 0,
-                      y: 25
-                    },
-                    visible: {
-                      opacity: 1,
-                      y: 0
-                    }
-                  }}
-
-                >
-
-                  Everything you love,
-
-                  <span>
-
-                    all in one place
-
-                  </span>
-
-                </motion.h1>
-
-
-
-                <motion.p
-
-                  variants={{
-                    hidden: {
-                      opacity: 0,
-                      y: 20
-                    },
-                    visible: {
-                      opacity: 1,
-                      y: 0
-                    }
-                  }}
-
-                >
-
-                  Sign in to manage your orders,
-                  save your favorite products,
-                  and continue shopping across
-                  your favorite stores.
-
-                </motion.p>
-
-
-
-                <div className="auth-benefits">
-
-
-                  {[
-                    {
-                      icon:
-                        "bi-bag-check",
-
-                      title:
-                        "Track your orders",
-
-                      text:
-                        "Follow every order in one place."
-                    },
-
-                    {
-                      icon:
-                        "bi-heart",
-
-                      title:
-                        "Save your favorites",
-
-                      text:
-                        "Keep products you love for later."
-                    },
-
-                    {
-                      icon:
-                        "bi-lightning-charge",
-
-                      title:
-                        "Faster checkout",
-
-                      text:
-                        "Your account makes shopping easier."
-                    }
-
-                  ].map(
-                    (
-                      item,
-                      index
-                    ) => (
-
-                      <motion.div
-
-                        key={
-                          item.title
-                        }
-
-                        initial={{
-                          opacity: 0,
-                          x: -20
-                        }}
-
-                        animate={{
-                          opacity: 1,
-                          x: 0
-                        }}
-
-                        transition={{
-                          delay:
-                            0.4
-                            +
-                            index *
-                            0.1
-                        }}
-
-                      >
-
-
-                        <span>
-
-                          <i
-                            className={
-                              `bi ${item.icon}`
-                            }
-                          ></i>
-
-                        </span>
-
-
-                        <div>
-
-                          <strong>
-
-                            {item.title}
-
-                          </strong>
-
-
-                          <small>
-
-                            {item.text}
-
-                          </small>
-
-                        </div>
-
-
-                      </motion.div>
-
-                    )
+                <h2>
+                  {role === "shopper" ? (
+                    <>
+                      Welcome back to
+                      <br />
+                      <em>one unified cart.</em>
+                    </>
+                  ) : (
+                    <>
+                      Manage your store,
+                      <br />
+                      <em>grow every order.</em>
+                    </>
                   )}
-
-
-                </div>
-
-
-              </motion.div>
-
-
-
-              <motion.div
-
-                className="auth-decoration auth-decoration-one"
-
-                animate={{
-                  x: [
-                    0,
-                    25,
-                    0
-                  ],
-
-                  y: [
-                    0,
-                    -20,
-                    0
-                  ]
-                }}
-
-                transition={{
-                  duration: 8,
-                  repeat: Infinity,
-                  ease: "easeInOut"
-                }}
-
-              />
-
-
-              <motion.div
-
-                className="auth-decoration auth-decoration-two"
-
-                animate={{
-                  x: [
-                    0,
-                    -18,
-                    0
-                  ],
-
-                  y: [
-                    0,
-                    20,
-                    0
-                  ]
-                }}
-
-                transition={{
-                  duration: 7,
-                  repeat: Infinity,
-                  ease: "easeInOut"
-                }}
-
-              />
-
-
-            </div>
-
-
-
-            {/* =================================================
-                RIGHT SIDE
-            ================================================= */}
-
-            <div className="auth-form-side">
-
-
-              <div className="auth-form-card">
-
-
-                <motion.div
-
-                  className="auth-form-heading"
-
-                  initial={{
-                    opacity: 0,
-                    y: 20
-                  }}
-
-                  animate={{
-                    opacity: 1,
-                    y: 0
-                  }}
-
-                  transition={{
-                    delay: 0.2
-                  }}
-
-                >
-
-
-                  <span className="section-label">
-
-                    Your account
-
-                  </span>
-
-
-                  <h2>
-
-                    Sign in
-
-                  </h2>
-
-
-                  <p>
-
-                    Enter your details to continue.
-
-                  </p>
-
-
-                </motion.div>
-
-
-
-                <form
-
-                  onSubmit={
-                    handleSubmit
-                  }
-
-                  noValidate
-
-                >
-
-
-                  {/* =========================================
-                      EMAIL
-                  ========================================= */}
-
-                  <div className="auth-field">
-
-
-                    <label>
-
-                      Email address
-
-                    </label>
-
-
-                    <div
-
-                      className={
-                        `auth-input-wrap ${
-                          emailError
-                            ?
-                            "invalid"
-                            :
-                            ""
-                        }`
-                      }
-
-                    >
-
-
-                      <i className="bi bi-envelope"></i>
-
-
-                      <input
-
-                        type="email"
-
-                        placeholder="you@example.com"
-
-                        autoComplete="email"
-
-                        value={
-                          email
-                        }
-
-                        onChange={
-                          event => {
-
-                            setEmail(
-                              event.target.value
-                            );
-
-
-                            if (
-                              emailError
-                            ) {
-
-                              setEmailError("");
-
-                            }
-
-                          }
-                        }
-
-                        onBlur={
-                          validateEmail
-                        }
-
-                      />
-
-
-                    </div>
-
-
-                    <small className="auth-error">
-
-                      {emailError}
-
-                    </small>
-
-
-                  </div>
-
-
-
-                  {/* =========================================
-                      PASSWORD
-                  ========================================= */}
-
-                  <div className="auth-field">
-
-
-                    <div className="auth-label-row">
-
-
-                      <label>
-
-                        Password
-
-                      </label>
-
-
-                      <button
-
-                        type="button"
-
-                        className="forgot-password-btn"
-
-                        onClick={
-                          forgotPassword
-                        }
-
-                      >
-
-                        Forgot password?
-
-                      </button>
-
-
-                    </div>
-
-
-
-                    <div
-
-                      className={
-                        `auth-input-wrap ${
-                          passwordError
-                            ?
-                            "invalid"
-                            :
-                            ""
-                        }`
-                      }
-
-                    >
-
-
-                      <i className="bi bi-lock"></i>
-
-
-                      <input
-
-                        type={
-                          showPassword
-                            ?
-                            "text"
-                            :
-                            "password"
-                        }
-
-                        placeholder="Enter your password"
-
-                        autoComplete="current-password"
-
-                        value={
-                          password
-                        }
-
-                        onChange={
-                          event => {
-
-                            setPassword(
-                              event.target.value
-                            );
-
-
-                            if (
-                              passwordError
-                            ) {
-
-                              setPasswordError("");
-
-                            }
-
-                          }
-                        }
-
-                        onBlur={
-                          validatePassword
-                        }
-
-                      />
-
-
-                      <motion.button
-
-                        type="button"
-
-                        className="password-toggle"
-
-                        whileTap={{
-                          scale: 0.85
-                        }}
-
-                        onClick={
-                          () =>
-                            setShowPassword(
-                              current =>
-                                !current
-                            )
-                        }
-
-                      >
-
-                        <i
-
-                          className={
-                            showPassword
-                              ?
-                              "bi bi-eye-slash"
-                              :
-                              "bi bi-eye"
-                          }
-
-                        ></i>
-
-                      </motion.button>
-
-
-                    </div>
-
-
-                    <small className="auth-error">
-
-                      {passwordError}
-
-                    </small>
-
-
-                  </div>
-
-
-
-                  {/* =========================================
-                      OPTIONS
-                  ========================================= */}
-
-                  <div className="auth-options">
-
-
-                    <label className="remember-me">
-
-
-                      <input
-
-                        type="checkbox"
-
-                        checked={
-                          rememberMe
-                        }
-
-                        onChange={
-                          event =>
-                            setRememberMe(
-                              event.target.checked
-                            )
-                        }
-
-                      />
-
-
-                      <span className="remember-check">
-
-                        <i className="bi bi-check"></i>
-
-                      </span>
-
-
-                      <span>
-
-                        Remember me
-
-                      </span>
-
-
-                    </label>
-
-
-                  </div>
-
-
-
-                  {/* =========================================
-                      SUBMIT
-                  ========================================= */}
-
-                  <motion.button
-
-                    type="submit"
-
-                    className="auth-submit-btn"
-
-                    whileHover={{
-                      y: -2,
-                      scale: 1.01
-                    }}
-
-                    whileTap={{
-                      scale: 0.97
-                    }}
-
-                  >
-
-                    Sign in
-
-                    <i className="bi bi-arrow-right"></i>
-
-                  </motion.button>
-
-
-                </form>
-
-
-
-                {/* =============================================
-                    DIVIDER
-                ============================================= */}
-
-                <div className="auth-divider">
-
-                  <span>
-
-                    or
-
-                  </span>
-
-                </div>
-
-
-
-                {/* =============================================
-                    DEMO LOGIN
-                ============================================= */}
-
-                <motion.button
-
-                  type="button"
-
-                  className="demo-login-btn"
-
-                  whileHover={{
-                    y: -2
-                  }}
-
-                  whileTap={{
-                    scale: 0.98
-                  }}
-
-                  onClick={
-                    fillDemoAccount
-                  }
-
-                >
-
-
-                  <span>
-
-                    <i className="bi bi-person-badge"></i>
-
-                  </span>
-
-
-                  <div>
-
-                    <strong>
-
-                      Use demo account
-
-                    </strong>
-
-
-                    <small>
-
-                      demo@vendra.com · 123456
-
-                    </small>
-
-                  </div>
-
-
-                  <i className="bi bi-arrow-right"></i>
-
-
-                </motion.button>
-
-
-
-                {/* =============================================
-                    REGISTER
-                ============================================= */}
-
-                <p className="auth-register-text">
-
-                  Don't have an account?
-
-                  <Link to="/register">
-
-                    Create one
-
-                  </Link>
-
+                </h2>
+                <p>
+                  {role === "shopper"
+                    ? "Sign in to access your saved multi-store cart, track consolidated deliveries, or manage your boutique wishlist."
+                    : "Access your Vendra seller dashboard to track incoming multi-store orders, update inventory, and view payouts."}
                 </p>
+              </motion.div>
+            </AnimatePresence>
+          </div>
 
+          {/* Continuously Floating Perks Widgets */}
+          <div className="va-perks" style={{ position: "relative", zIndex: 2 }}>
+            {PERKS.map((perk, idx) => (
+              <motion.div
+                key={perk.text}
+                className="va-perk-item"
+                initial={{ opacity: 0, x: -20 }}
+                animate={{
+                  opacity: 1,
+                  x: 0,
+                  y: [0, -4, 0],
+                }}
+                transition={{
+                  opacity: { delay: 0.3 + idx * 0.12, duration: 0.45 },
+                  x: { delay: 0.3 + idx * 0.12, duration: 0.45 },
+                  y: {
+                    delay: idx * 0.5,
+                    duration: 3.6,
+                    repeat: Infinity,
+                    ease: "easeInOut",
+                  },
+                }}
+                whileHover={{ x: 8, scale: 1.02 }}
+              >
+                <motion.i
+                  className={`bi ${perk.icon}`}
+                  animate={{ rotate: [0, -6, 6, 0] }}
+                  transition={{
+                    delay: idx * 0.6,
+                    duration: 4,
+                    repeat: Infinity,
+                    ease: "easeInOut",
+                  }}
+                />
+                <span>{perk.text}</span>
+              </motion.div>
+            ))}
+          </div>
+        </motion.div>
 
+        {/* Right Login Form Panel */}
+        <motion.div
+          className="va-form-panel"
+          variants={panelStagger}
+          initial="hidden"
+          animate="visible"
+        >
+          <motion.h1 variants={itemSlideUp}>Sign in</motion.h1>
+          <motion.p variants={itemSlideUp} className="va-sub">
+            Choose your account type to continue
+          </motion.p>
+
+          <motion.div variants={itemSlideUp} className="va-role-tabs">
+            {[
+              { id: "shopper", label: "Shopper", icon: "bi-person-fill" },
+              { id: "seller", label: "Store Owner", icon: "bi-shop" },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                className={`va-role-btn ${role === tab.id ? "active" : ""}`}
+                onClick={() => setRole(tab.id)}
+              >
+                {role === tab.id && (
+                  <motion.span
+                    layoutId="loginRolePill"
+                    className="va-role-pill-bg"
+                    transition={{ type: "spring", stiffness: 360, damping: 28 }}
+                  />
+                )}
+                <i className={`bi ${tab.icon}`} /> {tab.label}
+              </button>
+            ))}
+          </motion.div>
+
+          <form className="va-form" onSubmit={handleSubmit}>
+            <motion.div variants={itemSlideUp} className="va-field">
+              <label htmlFor="login-email">Email Address</label>
+              <div className="va-input-wrap">
+                <i className="bi bi-envelope" />
+                <input
+                  id="login-email"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                />
               </div>
+            </motion.div>
 
+            <motion.div variants={itemSlideUp} className="va-field">
+              <label htmlFor="login-pass">Password</label>
+              <div className="va-input-wrap">
+                <i className="bi bi-lock" />
+                <input
+                  id="login-pass"
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                />
+              </div>
+            </motion.div>
 
-            </div>
+            <motion.div variants={itemSlideUp} className="va-row-between">
+              <label
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  cursor: "pointer",
+                }}
+              >
+                <input
+                  type="checkbox"
+                  defaultChecked
+                  style={{ accentColor: "#0F5C45" }}
+                />
+                <span>Remember me</span>
+              </label>
+              <Link to="/login">Forgot password?</Link>
+            </motion.div>
 
+            {error && (
+              <p role="alert" style={{ color: "#c0392b", fontSize: "13.5px", margin: "0 0 12px" }}>
+                <i className="bi bi-exclamation-circle" /> {error}
+              </p>
+            )}
 
-          </motion.div>
+            <motion.button
+              variants={itemSlideUp}
+              whileHover={{ scale: 1.02, y: -2 }}
+              whileTap={{ scale: 0.97 }}
+              type="submit"
+              className="va-submit-btn"
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? (
+                <>
+                  <i className="bi bi-check-circle-fill" /> Welcome back...
+                </>
+              ) : (
+                <>
+                  Sign in as {role === "shopper" ? "Shopper" : "Store Owner"}{" "}
+                  <i className="bi bi-arrow-right" />
+                </>
+              )}
+            </motion.button>
+          </form>
 
-
-        </div>
-
-
-      </section>
-
-
-
-      {/* =====================================================
-          TOAST
-      ===================================================== */}
-
-      <AnimatePresence>
-
-
-        {toast && (
-
-          <motion.div
-
-            className="react-cart-toast"
-
-            initial={{
-              opacity: 0,
-              y: 25,
-              scale: 0.94
-            }}
-
-            animate={{
-              opacity: 1,
-              y: 0,
-              scale: 1
-            }}
-
-            exit={{
-              opacity: 0,
-              y: 20
-            }}
-
-          >
-
-            <span>
-
-              <i className="bi bi-check-lg"></i>
-
-            </span>
-
-
-            {toast}
-
-
-          </motion.div>
-
-        )}
-
-
-      </AnimatePresence>
-
-
-    </main>
-
+          <motion.p variants={itemSlideUp} className="va-switch-text">
+            New to Vendra? <Link to="/register">Create an account</Link>
+          </motion.p>
+        </motion.div>
+      </motion.div>
+    </div>
   );
-
 }
-
-
-export default Login;
